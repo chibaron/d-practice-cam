@@ -5,4 +5,4 @@ firebase-admin
 cv2-enumerate-cameras
 comtypes; sys_platform == "win32"
 # FpvGateMarker（FGM）。版はコミットで固定する。FGM を開発中は、続けて pip install -e ../fpv-gate-marker で手元のものに差し替える
-fpv-gate-marker @ git+https://github.com/chibaron/fpv-gate-marker@a4d80306f26ccd5a1d97590bebbc665afac4e076
+fpv-gate-marker @ git+https://github.com/chibaron/fpv-gate-marker@474fc144202870c1574a49c3387e9b2f7481d498

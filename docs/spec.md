@@ -158,7 +158,7 @@ chごとに次の状態機械を持つ。
 
 **有効な FGM の条件**（`marker_type: fgm`、既定）
 
-`FgmDetector` に `fgm_line_step`（既定4px）、`fgm_min_lines`（既定3）、`min_size_pct`（既定5%）、`fgm_tol`（縞の間隔のずれの許容、既定0.25マス）を渡し、その「見えた」をそのまま使う。条件の詳細は [fpv-gate-marker](https://github.com/chibaron/fpv-gate-marker) の仕様。
+`FgmDetector` に `fgm_line_step`（既定4px）、`fgm_min_lines`（既定3）、`fgm_min_size_pct`（既定4%。ArUco の `min_size_pct` とは別）、`fgm_tol`（縞の間隔のずれの許容、既定0.35マス）を渡し、その「見えた」をそのまま使う。既定値は fpv-gate-marker の既定値（`FGM_MIN_SIZE_PCT`・`FGM_TOL`。実際に飛んだ録画12本で評価したもの）に合わせる。ゲートの中心が画面の幅の中央 1/3 にあること（`FgmDetector` の `center`。画面の端に見えるだけのゲートを通過にしない）は FGM の既定に任せ、設定は持たない。前の版の `config.yaml`（`fgm_min_size_pct` が無い）は読むときに1回だけ移す: `fgm_tol` が前の既定 0.25 なら 0.35 に、FGM の最小サイズは `min_size_pct` が前の既定 5 なら 4、変えてあればその値（`config._migrate_fgm_defaults`）。条件の詳細は [fpv-gate-marker](https://github.com/chibaron/fpv-gate-marker) の仕様。
 検出枠は、見つかった FGM ごとに出す（片方だけでも枠は出るので、ゲートの調整に使える）。
 
 **有効な ArUco マーカーの条件**（`marker_type: aruco`）
@@ -275,7 +275,7 @@ Firebase の `time` には通過時のPCのローカル時刻を `HH:MM:SS` で�
 
 **設定画面（Sキー、Tk）**: 表示は英語と日本語を切り替える（`display.language`、`en` / `ja`）。対象は Tk の画面（設定画面・バンドの選択・起動時のラップの記録の確認・入力エラー）だけで、メイン画面とランキング（`cv2.putText` は日本語を描けない）とログは英語のまま。文は英語で書いて `app.i18n.tr()` で包み、日本語は英語の文をキーにした辞書（`app/i18n.py` の `JA`）から引く（訳が無い文は英語のまま出る。`test_i18n_covers_dialogs` で訳し忘れを確かめる）。日本語のときは Tk の文字を Yu Gothic UI にする。言語は General タブの先頭の「Language of this window / この画面の言語」（English / 日本語。言語の名前はその言語で書く）で選び、保存すると次に開いた画面から変わる。初めて起動したとき、日本語音声（`sound/voice` の wav）が入っていれば（日本語版の zip）アナウンスと同じく日本語にする。前の版の `config.yaml`（`display.language` が無い）は、アナウンスの言語（`speech.language`）に合わせる。`OK` ボタンと Firebase の項目名（`minLap` など）は訳さない。
 
-General タブで画面の言語、ch1〜4のバンド、受信器のデバイス名、マーカーの種類（ラジオボタンで FGM / ArUco、既定 FGM）、最小マーカーサイズ、同時に必要なマーカー数（ArUco）、FGM を探す横線の間隔と本数、FGM の縞のずれの許容（`aruco.fgm_tol`、0以上）、見えてからの確定待ち（`aruco.appear_ms`、0以上）、消失後の確定待ち、周波数を解放（クリア）するまでの秒数（`qr.pilot_timeout_sec`。0以上、0で解放しない。QR をオフにしても効く）、映像が無いときにクリアするまでの時間（`no_video.clear_ms`。0以上、0でしない。3.9）、LapRF で通過を知らせるか（チェックボックス。ポートは 5403 に固定、3.8）を編集する。`firebase.yaml` があるとき（隠し機能）だけ、書き込み先のルートと鍵ファイルのパスの項目も出す。データベースURLは設定画面では扱わず、`firebase.yaml` に直接書く。
+General タブで画面の言語、ch1〜4のバンド、受信器のデバイス名、マーカーの種類（ラジオボタンで FGM / ArUco、既定 FGM）、ArUco の最小マーカーサイズ、同時に必要なマーカー数（ArUco）、FGM を探す横線の間隔と本数、FGM の最小マーカーサイズ（`aruco.fgm_min_size_pct`）、FGM の縞のずれの許容（`aruco.fgm_tol`、0以上）、見えてからの確定待ち（`aruco.appear_ms`、0以上）、消失後の確定待ち、周波数を解放（クリア）するまでの秒数（`qr.pilot_timeout_sec`。0以上、0で解放しない。QR をオフにしても効く）、映像が無いときにクリアするまでの時間（`no_video.clear_ms`。0以上、0でしない。3.9）、LapRF で通過を知らせるか（チェックボックス。ポートは 5403 に固定、3.8）を編集する。`firebase.yaml` があるとき（隠し機能）だけ、書き込み先のルートと鍵ファイルのパスの項目も出す。データベースURLは設定画面では扱わず、`firebase.yaml` に直接書く。
 保存すると `config.yaml` に書き戻す。ルート名は `. $ # [ ] /` と空欄を受け付けない。鍵ファイルの変更は再起動後に反映。
 
 **QR & Announcements タブ**: QRでパイロット名を読むか、QRを探す間隔（50ms以上）、アナウンスするか、周回数とトータルをアナウンスするか（`!trackSetting` の `totalLapAnnounce`。値はコース設定と同じく `track_setting`・`!trackSetting` に保存する）、アナウンスの言語（ラジオボタンで Japanese / English）、音声wavのフォルダ（Browse で選べる。日本語だけで使う）、音声合成で読むときのQRを読んだときの文・起点の通過の文・周回ラップの文・周回数とトータルの文・クリアの文（`{name}` `{band}` `{time}` `{lap}` `{total}` だけ使える）、音声合成の声（インストール済みの声から選択、空ならその言語の声）を編集する。文と声は選んでいる言語の分を出し、言語を切り替えると入れ替わる（入力中の値も両方の言語で保持して保存する）。
@@ -340,11 +340,12 @@ display:                   # メイン画面の描画（取り込み・マーカ
 aruco:
   marker_type: fgm         # fgm（FpvGateMarker、3.3.1）/ aruco（ArUco、3.3.2）
   dictionary: DICT_4X4_50  # ArUco のみ
-  min_size_pct: 5
+  min_size_pct: 5           # ArUco のみ。マーカーの一辺の最小（フレーム高さに対する%）
   min_markers: 1            # ArUco のみ
   fgm_line_step: 4          # FGM のみ（意味は fpv-gate-marker）
   fgm_min_lines: 3          # FGM のみ
-  fgm_tol: 0.25             # FGM のみ。縞の間隔のずれの許容（マス、0以上）。小さいほど誤検出が減り、遠くのマーカーは読みにくい
+  fgm_min_size_pct: 4       # FGM のみ。マーカーの幅の最小（フレーム高さに対する%）
+  fgm_tol: 0.35             # FGM のみ。縞の間隔のずれの許容（マス、0以上）。小さいほど誤検出が減り、遠くのマーカーは読みにくい
   appear_ms: 30            # この時間続けて見えたら「見えた」とする（誤検出対策。30fps で1フレーム分）。0 ですぐ
   flicker_ms: 200
 qr:                        # ドローン起動時のQRでパイロット名を読む

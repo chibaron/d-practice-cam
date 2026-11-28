@@ -52,11 +52,12 @@ DEFAULT_CONFIG = {
     "aruco": {
         "marker_type": "fgm",    # fgm（FpvGateMarker。左右2枚、円形ゲートの輪も）/ aruco（ArUco、TinyViewPlus と共通）
         "dictionary": "DICT_4X4_50",
-        "min_size_pct": 5,     # マーカー一辺（FGM は幅）の最小サイズ（フレーム高さに対する%）
+        "min_size_pct": 5,     # ArUco: マーカー一辺の最小サイズ（フレーム高さに対する%）
         "min_markers": 1,      # 同一フレームでこの個数以上見えたときだけ有効（ArUco のみ）
         "fgm_line_step": 4,    # FGM: 何画素おきの横線で探すか
         "fgm_min_lines": 3,    # FGM: この本数の横線で続けて見つかったらマーカーとする
-        "fgm_tol": 0.25,       # FGM: 縞の間隔のずれの許容（マス）。小さいほど誤検出が減るが、遠くのマーカーは読みにくい
+        "fgm_min_size_pct": 4,  # FGM: マーカーの幅の最小サイズ（フレーム高さに対する%。fgm.FGM_MIN_SIZE_PCT と同じ）
+        "fgm_tol": 0.35,       # FGM: 縞の間隔のずれの許容（マス。fgm.FGM_TOL と同じ）。小さいほど誤検出が減るが、遠くのマーカーは読みにくい
         "appear_ms": 30,       # この時間続けて見えたら「見えた」とする（誤検出対策。30fps で1フレーム分）。0 ですぐ
         "flicker_ms": 200,     # マーカー消失後、通過を確定するまでの待ち時間
     },
@@ -118,6 +119,9 @@ DEFAULT_CONFIG = {
     },
 }
 
+OLD_MIN_SIZE_PCT = 5     # 前の版の FGM の最小サイズ（ArUco と共通の min_size_pct）
+OLD_FGM_TOL = 0.25       # 前の版の fgm_tol の既定値
+
 HEADER = (
     "# d-practice-cam settings\n"
     "# Saving in the settings dialog (S key) overwrites this file.\n"
@@ -177,6 +181,18 @@ def _rename_bar_to_fgm(aruco: dict) -> None:
             aruco.setdefault(new, aruco.pop(old))
 
 
+def _migrate_fgm_defaults(aruco) -> None:
+    """FGM の既定値が変わった（fpv-gate-marker 474fc14。最小サイズ 5 → 4%、縞の許容 0.25 → 0.35）ので、
+    前の版の config.yaml（FGM の最小サイズ fgm_min_size_pct がまだ無い）を1回だけ移す。
+    前の既定値のままなら新しい既定値に、自分で変えた値はそのまま（最小サイズは ArUco と共通だった値を引き継ぐ）。"""
+    if not isinstance(aruco, dict) or "fgm_min_size_pct" in aruco:
+        return
+    size = aruco.get("min_size_pct", OLD_MIN_SIZE_PCT)
+    aruco["fgm_min_size_pct"] = DEFAULT_CONFIG["aruco"]["fgm_min_size_pct"] if size == OLD_MIN_SIZE_PCT else size
+    if aruco.get("fgm_tol", OLD_FGM_TOL) == OLD_FGM_TOL:
+        aruco["fgm_tol"] = DEFAULT_CONFIG["aruco"]["fgm_tol"]
+
+
 class Config:
     def __init__(self, path: str):
         self.path = path
@@ -206,6 +222,7 @@ class Config:
         loaded = self._read(self.path)
         loaded.pop("firebase", None)        # Firebase の設定は firebase.yaml からだけ読む
         _rename_bar_to_fgm(loaded.get("aruco") or {})
+        _migrate_fgm_defaults(loaded.get("aruco"))
         if self.has_firebase_file():
             loaded["firebase"] = self._read(self.firebase_path)
         self.data = _merge(DEFAULT_CONFIG, loaded)

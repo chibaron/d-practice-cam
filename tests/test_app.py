@@ -22,7 +22,7 @@ sys.path.insert(0, ROOT)
 
 from app.config import Config, validate_root            # noqa: E402
 from app.laptimer import LapTimer, MarkerDetector, MAX_LAP, make_detector  # noqa: E402
-from fgm import FGM_LEFT, FGM_RIGHT, FgmDetector            # noqa: E402
+from fgm import FGM_LEFT, FGM_RIGHT, FGM_TOL, FgmDetector   # noqa: E402
 from fgm.markers import fgm_marker                         # noqa: E402
 from app.qr import QRReader, clean_name                    # noqa: E402
 from app.sound import announce_parts, join_wavs, speech_text  # noqa: E402
@@ -168,10 +168,11 @@ def test_make_detector():
     """FGM の検出は fpv-gate-marker（fgm）。既定は FGM で、設定で ArUco と切り替えられ、ch ごとに別の検出器になる。"""
     assert isinstance(make_detector({}), FgmDetector)                 # 既定は FGM
     assert isinstance(make_detector({"marker_type": "aruco"}), MarkerDetector)
-    det = make_detector({"marker_type": "fgm", "fgm_line_step": 2, "fgm_min_lines": 4, "min_size_pct": 6})
+    det = make_detector({"marker_type": "fgm", "fgm_line_step": 2, "fgm_min_lines": 4, "fgm_min_size_pct": 6,
+                         "min_size_pct": 9})          # FGM の最小サイズは ArUco の min_size_pct とは別
     assert isinstance(det, FgmDetector) and (det.line_step, det.min_lines, det.min_size_pct) == (2, 4, 6)
     assert make_detector({"marker_type": "aruco", "ids": [5]}).ids == {0, 1, 2, 3}   # ArUco の ID は 0〜3 に固定
-    assert det.tol == 0.25 and make_detector({"marker_type": "fgm", "fgm_tol": 0.4}).tol == 0.4   # 縞のずれの許容
+    assert det.tol == FGM_TOL and make_detector({"marker_type": "fgm", "fgm_tol": 0.4}).tol == 0.4   # 縞のずれの許容（無ければ FGM の既定）
     assert det.detect(frame_with_fgm()).visible
     assert det.detect(frame_with_fgm(right=False)).visible          # 片方が残っている間は見えたのまま
     assert not make_detector({"marker_type": "fgm"}).detect(frame_with_fgm(right=False)).visible
@@ -656,7 +657,7 @@ def _general_values(cfg) -> dict:
             "device_names": cfg.receiver["device_names"], "credentials": fb.get("credentials", ""),
             "no_video_clear_ms": cfg.data["no_video"]["clear_ms"], "laprf_enabled": False, "theme": "dark",
             **{k: ar.get(k) for k in ("marker_type", "min_size_pct", "min_markers", "fgm_line_step",
-                                      "fgm_min_lines", "fgm_tol", "appear_ms", "flicker_ms")}}
+                                      "fgm_min_lines", "fgm_min_size_pct", "fgm_tol", "appear_ms", "flicker_ms")}}
 
 
 def test_join_wavs():
@@ -957,7 +958,7 @@ def test_laprf_settings():
         general = {"root": c.firebase["root"], "credentials": c.firebase["credentials"],
                    "bands": [c.band_for(i) for i in range(4)], "device_names": c.receiver["device_names"],
                    **{k: ar[k] for k in ("marker_type", "min_size_pct", "min_markers", "fgm_line_step",
-                                         "fgm_min_lines", "fgm_tol", "appear_ms", "flicker_ms")},
+                                         "fgm_min_lines", "fgm_min_size_pct", "fgm_tol", "appear_ms", "flicker_ms")},
                    "no_video_clear_ms": 3000, "laprf_enabled": False}
         assert c.data["no_video"] == {"enabled": True, "clear_ms": 3000}      # 映像が無くなってからクリアするまでの既定は3秒
         assert not apply_general(c, general)["laprf"]
@@ -1501,6 +1502,31 @@ def test_config_bar_to_fgm():
         ar = Config(path).load().aruco
         assert ar["marker_type"] == "fgm" and ar["fgm_line_step"] == 2 and ar["fgm_min_lines"] == 5
         assert "bar_line_step" not in ar and isinstance(make_detector(ar), FgmDetector)
+
+
+def test_config_fgm_defaults():
+    """FGM の既定値（fpv-gate-marker 474fc14: 最小サイズ 4%、縞の許容 0.35）。前の版の config.yaml は1回だけ移す。"""
+    import fgm
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "config.yaml")
+        ar = Config(path).load().aruco                        # 新しい設定は FGM の既定値
+        assert (ar["fgm_min_size_pct"], ar["fgm_tol"], ar["min_size_pct"]) == \
+            (fgm.FGM_MIN_SIZE_PCT, fgm.FGM_TOL, 5)            # ArUco の最小サイズは 5% のまま
+        det = make_detector(ar)
+        assert (det.min_size_pct, det.tol, det.center) == (fgm.FGM_MIN_SIZE_PCT, fgm.FGM_TOL, fgm.FGM_CENTER)
+
+        def load(text):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            return Config(path).load()
+        ar = load("aruco:\n  min_size_pct: 5\n  fgm_tol: 0.25\n").aruco    # 前の既定値のまま → 新しい既定値
+        assert (ar["fgm_min_size_pct"], ar["fgm_tol"], ar["min_size_pct"]) == (4, 0.35, 5)
+        ar = load("aruco:\n  min_size_pct: 7\n  fgm_tol: 0.3\n").aruco     # 自分で変えた値は引き継ぐ
+        assert (ar["fgm_min_size_pct"], ar["fgm_tol"], ar["min_size_pct"]) == (7, 0.3, 7)
+        cfg = load("aruco:\n  fgm_min_size_pct: 6\n  fgm_tol: 0.25\n")      # 移した後に選んだ 0.25 は変えない
+        assert (cfg.aruco["fgm_min_size_pct"], cfg.aruco["fgm_tol"]) == (6, 0.25)
+        cfg.save()
+        assert Config(path).load().aruco["fgm_tol"] == 0.25
 
 
 def test_config_and_root():

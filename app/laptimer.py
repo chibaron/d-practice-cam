@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
-from fgm import FGM_TOL, FgmDetector   # FpvGateMarker（別プロジェクト fpv-gate-marker）
+from fgm import FGM_MIN_SIZE_PCT, FGM_TOL, FgmDetector   # FpvGateMarker（別プロジェクト fpv-gate-marker）
 
 MAX_LAP = 999.0  # lap2firebase と同じく 999 秒以上は 999。最初の通過（起点）も 999
 
@@ -55,7 +55,8 @@ def make_detector(cfg: dict):
     kind = cfg.get("marker_type", "fgm")
     if kind == "fgm":
         return FgmDetector(cfg.get("fgm_line_step", 4), cfg.get("fgm_min_lines", 3),
-                           cfg.get("min_size_pct", 5), cfg.get("fgm_tol", FGM_TOL))
+                           cfg.get("fgm_min_size_pct", FGM_MIN_SIZE_PCT), cfg.get("fgm_tol", FGM_TOL))
+        # ゲートの中心が画面の幅の中央 1/3 にあること（FGM の center）は FGM の既定に任せる（設定は無い）
     return MarkerDetector(cfg.get("dictionary", "DICT_4X4_50"), ARUCO_IDS,
                           cfg.get("min_size_pct", 5), cfg.get("min_markers", 1))
 

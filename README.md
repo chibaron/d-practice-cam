@@ -185,11 +185,12 @@ The settings dialog can be shown in English or Japanese (`Language of this windo
 | `Color theme (T key)` | Dark | Color theme. Light uses a white background that is easier to read in sunlight |
 | `Receiver device names` | | Names of video devices to use as receivers (comma separated; part of the name is enough) |
 | `Marker type` | FGM | Marker type (FGM / ArUco) |
-| `Minimum marker size (%)` | 5 | Minimum marker size relative to the video height. Smaller markers are ignored (avoids reacting to distant gates) |
+| `Minimum ArUco marker size (%)` | 5 | Minimum ArUco marker size relative to the video height. Smaller markers are ignored (avoids reacting to distant gates) |
 | `Markers required at once` | 1 | Number of ArUco markers that must be visible at once (ArUco only) |
 | `FGM scan line interval (px)` | 4 | Spacing of the horizontal lines used to search for FGM |
 | `FGM lines required for a marker` | 3 | An FGM is found when it is seen on this many consecutive lines |
-| `FGM stripe tolerance` | 0.25 | How far the FGM stripe spacing may be off. Smaller rejects more false detections but makes distant markers harder to read |
+| `Minimum FGM marker size (%)` | 4 | Minimum FGM marker width relative to the video height. Smaller markers are ignored |
+| `FGM stripe tolerance` | 0.35 | How far the FGM stripe spacing may be off. Smaller rejects more false detections but makes distant markers harder to read |
 | `Wait after marker appears (ms)` | 30 | A marker counts as visible after it is seen this long (ignores false detections). 0 = immediately |
 | `Wait after marker is lost (ms)` | 200 | Time after the marker disappears before the pass is confirmed |
 | `Seconds until the frequency is released` | 60 | If no pass for this many seconds, the channel is cleared and returns to the band name. 0 = never |

@@ -161,11 +161,12 @@ def open_settings(config, track_setting: dict, n_channels: int = 4, preview_anno
         ("theme", tr("Color theme (T key)"), (config.data.get("display") or {}).get("theme", "dark")),
         ("device_names", tr("Receiver device names (comma separated)"), ", ".join(config.receiver.get("device_names", []))),
         ("marker_type", tr("Marker type"), ar.get("marker_type", "fgm")),
-        ("min_size_pct", tr("Minimum marker size (%)"), ar.get("min_size_pct", 5)),
+        ("min_size_pct", tr("Minimum ArUco marker size (%)"), ar.get("min_size_pct", 5)),
         ("min_markers", tr("Markers required at once (ArUco)"), ar.get("min_markers", 1)),
         ("fgm_line_step", tr("FGM scan line interval (px)"), ar.get("fgm_line_step", 4)),
         ("fgm_min_lines", tr("FGM lines required for a marker"), ar.get("fgm_min_lines", 3)),
-        ("fgm_tol", tr("FGM stripe tolerance (modules; smaller = fewer false detections)"), ar.get("fgm_tol", 0.25)),
+        ("fgm_min_size_pct", tr("Minimum FGM marker size (%)"), ar.get("fgm_min_size_pct", 4)),
+        ("fgm_tol", tr("FGM stripe tolerance (modules; smaller = fewer false detections)"), ar.get("fgm_tol", 0.35)),
         ("appear_ms", tr("Wait after marker appears (ms; 0 = none)"), ar.get("appear_ms", 30)),
         ("flicker_ms", tr("Wait after marker is lost (ms)"), ar.get("flicker_ms", 200)),
         ("pilot_timeout_sec", tr("Seconds until the frequency is released (clear; 0 = never)"),
@@ -348,6 +349,7 @@ def open_settings(config, track_setting: dict, n_channels: int = 4, preview_anno
                 "min_markers": int(_num(gvars["min_markers"].get(), int)),
                 "fgm_line_step": int(_num(gvars["fgm_line_step"].get(), int)),
                 "fgm_min_lines": int(_num(gvars["fgm_min_lines"].get(), int)),
+                "fgm_min_size_pct": _num(gvars["fgm_min_size_pct"].get(), float),
                 "fgm_tol": _num(gvars["fgm_tol"].get(), float),
                 "appear_ms": _num(gvars["appear_ms"].get(), float),
                 "flicker_ms": _num(gvars["flicker_ms"].get(), float),
@@ -442,7 +444,7 @@ def apply_general(config, general: dict) -> dict:
         rx["device_names"] = general["device_names"]
         changed["receivers"] = True
     for k in ("marker_type", "min_size_pct", "min_markers", "fgm_line_step", "fgm_min_lines",
-              "fgm_tol", "appear_ms", "flicker_ms"):
+              "fgm_min_size_pct", "fgm_tol", "appear_ms", "flicker_ms"):
         if ar.get(k) != general[k]:
             ar[k] = general[k]
             changed["aruco"] = True
