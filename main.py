@@ -386,6 +386,29 @@ class App:
         self.config.save()
         log.info("Color theme: %s", name)
 
+    def open_main_window(self):
+        """メイン画面のウィンドウを開く（×ボタンの後に終了をキャンセルしたときも開き直す）。"""
+        cv2.namedWindow(WIN, cv2.WINDOW_NORMAL)
+        cv2.setWindowTitle(WIN, f"{APP_NAME} {VERSION}")
+        cv2.resizeWindow(WIN, ui.CANVAS_W, ui.CANVAS_H)
+        cv2.setMouseCallback(WIN, self.on_mouse)
+        if self.fullscreen:
+            cv2.setWindowProperty(WIN, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
+
+    def confirm_quit(self, ask=None) -> bool:
+        """終わる前に確認する（Q キー・×ボタン）。終わるなら True。ダイアログが開けなければ確認せずに終わる。
+        ask は (計測中か) → 終わるなら True（テストで差し替える。既定は Tk のダイアログ）。"""
+        if ask is None:
+            from app.settings_dialog import ask_quit as ask
+        try:
+            ok = bool(ask(self.measuring))
+        except Exception as e:      # tkinter が無い環境など
+            log.error("Cannot open the dialog to confirm quitting: %s", e)
+            return True
+        if not ok:
+            log.info("Quit canceled")
+        return ok
+
     def toggle_fullscreen(self):
         self.fullscreen = not self.fullscreen
         cv2.setWindowProperty(WIN, cv2.WND_PROP_FULLSCREEN,
@@ -434,10 +457,7 @@ class App:
         self.scan()
         self.restart_laprf()
         threading.Thread(target=self.auto_scan_loop, name="auto-scan", daemon=True).start()
-        cv2.namedWindow(WIN, cv2.WINDOW_NORMAL)
-        cv2.setWindowTitle(WIN, f"{APP_NAME} {VERSION}")
-        cv2.resizeWindow(WIN, ui.CANVAS_W, ui.CANVAS_H)
-        cv2.setMouseCallback(WIN, self.on_mouse)
+        self.open_main_window()
         rank_state = {}
         dc = self.config.data.get("display", {})
         ui.set_theme(dc.get("theme", ui.DEFAULT_THEME))
@@ -476,7 +496,7 @@ class App:
                 key = key_ex & 0xFF
                 if key_ex in DELETE_KEYS:           # 選んだラップを無効にする/戻す。計測中もできる
                     self.void_selected()
-                if key in (ord("q"), ord("Q")):     # Esc では終了しない
+                if key in (ord("q"), ord("Q")) and self.confirm_quit():     # Esc では終了しない
                     break
                 if key == 27 and self.fullscreen:   # Esc は全画面の解除だけ
                     self.toggle_fullscreen()
@@ -498,7 +518,10 @@ class App:
                     ch, self.clicked_ch = self.clicked_ch, None
                     self.change_band(ch)
                 if cv2.getWindowProperty(WIN, cv2.WND_PROP_VISIBLE) < 1:
-                    break
+                    # ×ボタン。ウィンドウはもう閉じているので、キャンセルなら開き直す
+                    if self.confirm_quit():
+                        break
+                    self.open_main_window()
         finally:
             self._quit.set()
             if self.laprf:

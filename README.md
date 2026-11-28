@@ -112,7 +112,7 @@ The lap stays in the list, grayed out and crossed through, and is left out of th
 | T | Switch the colors: dark (the default) / light (easy to read in sunlight) |
 | F | Full screen (Esc to exit) |
 | R | Search for receivers again (standby only; normally automatic) |
-| Q | Quit (Esc does not quit) |
+| Q | Quit (asks first; the window's close button asks too. Esc does not quit) |
 
 ## Pilot names (QR codes)
 

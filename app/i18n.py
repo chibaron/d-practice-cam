@@ -1,4 +1,4 @@
-"""Tk の画面（設定画面・バンドの選択・起動時の確認）の日本語訳。
+"""Tk の画面（設定画面・バンドの選択・起動時と終了時の確認）の日本語訳。
 
 英語の文をキーにして日本語を引く（訳の無い文は英語のまま出る）。言語は config.yaml の display.language
 （en / ja。設定画面の General で選ぶ）。メイン画面とランキング（OpenCV は日本語を描けない）とログは英語のまま。
@@ -33,6 +33,11 @@ JA = {
     "OK: delete them and start empty\nCancel: keep them and add new laps":
         "前に計測したラップの記録があります。\n{path}\n（通過 {passes} 件）\n\n"
         "OK: 消して空から始める\nキャンセル: 残して続きから記録する",
+    # ---------- 終了の確認 ----------
+    "Quit": "終了",
+    "Quit d-practice-cam?": "d-practice-cam を終了しますか？",
+    "Timing is running. Quit d-practice-cam anyway?": "計測中です。d-practice-cam を終了しますか？",
+    "The lap records are already saved.": "ラップの記録は保存済みです。",
     # ---------- バンドの選択 ----------
     "CH{n} band": "CH{n} のバンド",
     "Band": "バンド",

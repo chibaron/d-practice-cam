@@ -49,6 +49,25 @@ def ask_clear_laps(passes: int, path: str) -> bool:
         root.destroy()
 
 
+def ask_quit(measuring: bool) -> bool:
+    """アプリを終わるか聞く（Q キー・×ボタン）。OK なら True。
+    うっかり終わらないよう、Enter で決まるボタンは Cancel にする。"""
+    import tkinter as tk
+    from tkinter import messagebox
+    root = tk.Tk()
+    _setup_fonts(root)
+    root.withdraw()
+    root.attributes("-topmost", True)
+    msg = tr("Timing is running. Quit d-practice-cam anyway?") if measuring else tr("Quit d-practice-cam?")
+    try:
+        return bool(messagebox.askokcancel(
+            tr("Quit"), msg + "\n\n" + tr("The lap records are already saved."),
+            icon=messagebox.WARNING if measuring else messagebox.QUESTION,
+            default=messagebox.CANCEL, parent=root))
+    finally:
+        root.destroy()
+
+
 def ask_band(ch: int, current: str, device_name: str = ""):
     """1つの受信器のバンドを選ぶ小さな画面。OKなら新しいバンド名、キャンセルなら None。"""
     import tkinter as tk

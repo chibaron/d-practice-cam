@@ -1200,6 +1200,29 @@ def test_void_lap():
         assert ui.list_row_at(0, lx + 5, ly + 2, 2) is None and ui.list_row_at(0, lx + 5, ly + 7, 2) == 0
 
 
+def test_confirm_quit():
+    """Q キー・×ボタンで終わる前に確認する。キャンセルなら続ける。ダイアログが開けなければそのまま終わる。"""
+    import main
+    with tempfile.TemporaryDirectory() as d:
+        app = main.App(Config(os.path.join(d, "config.yaml")).load())
+        asked = []
+
+        def ask(answer):
+            def f(measuring):
+                asked.append(measuring)
+                return answer
+            return f
+
+        assert app.confirm_quit(ask(True)) is True
+        app.measuring = True
+        assert app.confirm_quit(ask(False)) is False
+        assert asked == [False, True]                   # 計測中かどうかを伝える（計測中は警告の文）
+
+        def broken(measuring):
+            raise RuntimeError("no tkinter")
+        assert app.confirm_quit(broken) is True
+
+
 def test_render_pacer():
     """取り込みの FPS が 28 を下回ったら描画を間引き、戻って3秒続いたら元に戻す。"""
     from app.ui import RenderPacer
