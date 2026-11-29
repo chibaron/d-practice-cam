@@ -30,8 +30,9 @@ class PassEvent:
     wall: float         # 通過時刻（time.time() 基準）
     lap: float          # ラップ（秒）。999 は起点
     pilot_name: str = ""    # Firebase の pilotName。QR で読んだパイロット名、無ければバンド名
-    lap_count: int = 0      # 起点からの周回数（アナウンス用）
+    lap_count: int = 0      # 起点からの周回数（アナウンス用。Firebase の sessionLap）
     total: float = 0.0      # 起点からのトータル（秒、アナウンス用）
+    session_start: float = 0.0  # 起点の通過時刻（time.time() 基準。Firebase の sessionStart）
 
 
 class ChannelWorker:
@@ -51,6 +52,9 @@ class ChannelWorker:
         self.capture_cfg = capture_cfg
         self.detector = detector
         self.timer = LapTimer(flicker_ms, appear_ms)
+        # 起点（セッションの開始）の通過時刻（time.time() 基準）。起点の通過で1回だけ決め、
+        # そのセッションのラップには同じ値を渡す（ラップごとに計算し直すと、秒の切り捨てで1秒ずれることがある）
+        self.session_start = 0.0
         # 砂嵐などの間はマーカーを探さず、続いたらクリアする。設定が無ければ（テスト用）見ない
         self.video = VideoMonitor(no_video_cfg.get("clear_ms", 3000)) \
             if no_video_cfg and no_video_cfg.get("enabled", True) else None
@@ -284,11 +288,15 @@ class ChannelWorker:
 
     def _emit(self, t_pass: float, t_now: float):
         min_lap = float(self.min_lap_fn())
+        wall = time.time() - (t_now - t_pass)
         with self.lock:
             if not self.measuring:
                 return
             last = self.timer.last_pass
             lap = self.timer.on_pass(t_pass, min_lap)
+            if last is None:            # 起点（セッションの開始）
+                self.session_start = wall
+            session_start = self.session_start
             pilot_name = self.pilot or self.band
             lap_count, total = self.timer.lap_count, self.timer.total(t_pass)
         if lap is None:
@@ -298,5 +306,4 @@ class ChannelWorker:
             if self.on_ignored:
                 self.on_ignored(self.ch, self.band, short)
             return
-        wall = time.time() - (t_now - t_pass)
-        self.on_lap(PassEvent(self.ch, self.band, t_pass, wall, lap, pilot_name, lap_count, total))
+        self.on_lap(PassEvent(self.ch, self.band, t_pass, wall, lap, pilot_name, lap_count, total, session_start))

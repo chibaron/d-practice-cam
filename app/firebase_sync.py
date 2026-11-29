@@ -1,6 +1,8 @@
 """Firebase Realtime Database への送信（lap2firebase と同じ形式）。
 
-書き込み先: {root}/laps_YYYY-MM-DD/{pushId} = {time: "HH:MM:SS", pilotName: バンド名, lapTime: 秒}
+書き込み先: {root}/laps_YYYY-MM-DD/{pushId} = {time: "HH:MM:SS", pilotName: バンド名, lapTime: 秒,
+                                               sessionStart: "HH:MM:SS", sessionLap: 周回数}
+（lap2firebase の形式に sessionStart と sessionLap を足したもの。閲覧ページはこの2つでセッションを分ける）
 コース設定: {root}/laps_YYYY-MM-DD/!trackSetting
 
 オフラインでも計測は止めない。送信は1回だけ試し（timeout_sec 秒であきらめる）、失敗したら
@@ -21,6 +23,11 @@ from . import config as _config
 from .localsync import today_str
 
 log = logging.getLogger(__name__)
+
+
+def _hms(wall: float) -> str:
+    """time.time() 基準の時刻を、PC のローカル時刻の HH:MM:SS にする。"""
+    return datetime.datetime.fromtimestamp(wall).strftime("%H:%M:%S")
 
 
 class FirebaseSync:
@@ -96,14 +103,19 @@ class FirebaseSync:
         if self.enabled:
             self._q.put(("ensure", self.laps_path, None))
 
-    def push_lap(self, pilot_name: str, lap: float, wall: float) -> None:
-        """pilot_name は QR で読んだパイロット名、無ければバンド名。"""
+    def push_lap(self, pilot_name: str, lap: float, wall: float,
+                 session_start: float = 0.0, session_lap: int = 0) -> None:
+        """pilot_name は QR で読んだパイロット名、無ければバンド名。
+        session_start は起点（セッションの開始）の通過時刻（time.time() 基準。0 なら wall）、
+        session_lap は起点からの周回数（起点の通過は 0）。"""
         if not self.enabled or self.laps_path is None:
             return
         data = {
-            "time": datetime.datetime.fromtimestamp(wall).strftime("%H:%M:%S"),
+            "time": _hms(wall),
             "pilotName": pilot_name,
             "lapTime": lap,
+            "sessionStart": _hms(session_start or wall),
+            "sessionLap": int(session_lap),
         }
         self._q.put(("push", self.laps_path, data))
 

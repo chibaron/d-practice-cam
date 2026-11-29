@@ -34,7 +34,8 @@ class LocalSync:
     def ensure_day_node(self) -> None:
         pass
 
-    def push_lap(self, pilot_name: str, lap: float, wall: float) -> None:
+    def push_lap(self, pilot_name: str, lap: float, wall: float,
+                 session_start: float = 0.0, session_lap: int = 0) -> None:
         pass
 
     def update_track_setting(self, changes: dict) -> None:

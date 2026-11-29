@@ -1615,7 +1615,7 @@ def test_firebase_and_video_end_to_end():
 
         def on_lap(ev):
             laps.append(ev.lap)
-            fb.push_lap(ev.pilot_name, ev.lap, ev.wall)
+            fb.push_lap(ev.pilot_name, ev.lap, ev.wall, ev.session_start, ev.lap_count)
 
         det = MarkerDetector(ids=[0, 1, 2, 3])
         w = ChannelWorker(0, "F4", video, None, cfg.capture, det, 100, on_lap, fb.min_lap)
@@ -1632,6 +1632,9 @@ def test_firebase_and_video_end_to_end():
         sent = [v for k, v in fake._get(laps_path).items() if not k.startswith("!")]
         assert [s["lapTime"] for s in sent] == laps
         assert all(s["pilotName"] == "F4" and len(s["time"]) == 8 for s in sent)
+        # セッション: 起点の通過の時刻を全ラップに同じ値で入れ、周回数は起点が 0
+        assert [s["sessionLap"] for s in sent] == [0, 1, 2], sent
+        assert {s["sessionStart"] for s in sent} == {sent[0]["time"]}, sent
         print("sent:", sent)
 
 
@@ -1710,6 +1713,10 @@ def test_idle_reset_band():
         assert clears == [("F4", "F4")], clears     # バンド名の ch でもクリアを1回
         assert [e.lap_count for e in events] == [0, 1, 0], events     # 周回数は起点で 0 に戻る
         assert abs(events[1].total - 1.5) < 0.1, events
+        # セッションの開始 (Firebase の sessionStart): 起点の通過時刻を同じセッションのラップに入れ、
+        # 起点がリセットされたら次の起点の時刻に変わる
+        assert events[0].session_start == events[0].wall == events[1].session_start, events
+        assert events[2].session_start == events[2].wall > events[1].session_start, events
 
 
 def test_firebase_offline():
@@ -1744,6 +1751,8 @@ def test_firebase_offline():
         assert node["!trackSetting"]["minLap"] == cfg.track_setting["minLap"]   # 日付ノードを作り直した
         sent = [v["lapTime"] for k, v in node.items() if not k.startswith("!")]
         assert sent == [11.1], sent         # オフライン中のラップは送られない
+        lap = [v for k, v in node.items() if not k.startswith("!")][0]
+        assert lap["sessionLap"] == 0 and lap["sessionStart"] == lap["time"]   # 省略時は通過時刻・0
 
 
 def test_firebase_local_mode():

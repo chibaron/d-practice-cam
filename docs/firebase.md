@@ -33,7 +33,7 @@ timeout_sec: 10          # 送信をあきらめるまでの秒数
 
 ```
 {root}/laps_2026-10-31/!trackSetting   = { "minLap": 10, ... }
-{root}/laps_2026-10-31/{pushId}        = { "time": "14:05:27", "pilotName": "CHO!", "lapTime": 15.64 }
+{root}/laps_2026-10-31/{pushId}        = { "time": "14:05:27", "pilotName": "CHO!", "lapTime": 15.64, "sessionStart": "14:05:12", "sessionLap": 1 }
 ```
 
 | キー | 中身 |
@@ -41,6 +41,8 @@ timeout_sec: 10          # 送信をあきらめるまでの秒数
 | `time` | 通過したときの PC の時刻（`HH:MM:SS`） |
 | `pilotName` | QR で読んだパイロット名。読んでいない・クリアになった ch はバンド名（F1 など） |
 | `lapTime` | ラップ（秒、小数2桁）。`999` はスタート（起点） |
+| `sessionStart` | セッションの開始時刻（スタートの通過の時刻、`HH:MM:SS`）。次のスタートまでのラップに同じ値が入ります |
+| `sessionLap` | スタートからの周回数。スタートの通過は `0`、以降 `1`, `2`, … |
 
 - 起動したときと計測を始めたときに、その日の日付ノードを確認し、無ければ `config.yaml` の `track_setting` の値で `!trackSetting` を書いて作ります。すでにあれば上書きしません
 - `!trackSetting` はほかの端末で変えるとすぐ反映されます。設定画面の Course タブで変えると、その日の日付ノードにも書き込みます
