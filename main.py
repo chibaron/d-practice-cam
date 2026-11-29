@@ -252,7 +252,10 @@ class App:
             with_total = bool(self.fb.track_setting().get("totalLapAnnounce", True))
             self.sound.announce(ev.band, ev.pilot_name, "lap_text", lap=ev.lap,
                                 lap_count=ev.lap_count if with_total else None, total=ev.total, best=new_best)
-        self.fb.push_lap(ev.pilot_name, ev.lap, ev.wall, ev.session_start, ev.lap_count)
+        # 起点（スタートの通過、周回数 0）は Firebase に送らない。閲覧ページは各ラップの sessionStart で
+        # セッションを分けるので要らない（手元の記録・一覧・LapRF・アナウンスでは起点も使う）
+        if ev.lap_count > 0:
+            self.fb.push_lap(ev.pilot_name, ev.lap, ev.wall, ev.session_start, ev.lap_count)
         laprf = self.laprf
         if laprf:                   # 起点も含めて、通過をそのまま知らせる（周回の計算は受け取る側がする）
             laprf.passing(ev.ch, ev.t_pass)

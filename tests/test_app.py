@@ -1611,11 +1611,13 @@ def test_firebase_and_video_end_to_end():
             vw.write(frame_with_markers() if vis else blank())
         vw.release()
 
-        laps = []
+        laps, events = [], []
 
-        def on_lap(ev):
+        def on_lap(ev):                     # main.App.on_lap と同じく、起点（周回数 0）は送らない
             laps.append(ev.lap)
-            fb.push_lap(ev.pilot_name, ev.lap, ev.wall, ev.session_start, ev.lap_count)
+            events.append(ev)
+            if ev.lap_count > 0:
+                fb.push_lap(ev.pilot_name, ev.lap, ev.wall, ev.session_start, ev.lap_count)
 
         det = MarkerDetector(ids=[0, 1, 2, 3])
         w = ChannelWorker(0, "F4", video, None, cfg.capture, det, 100, on_lap, fb.min_lap)
@@ -1630,11 +1632,13 @@ def test_firebase_and_video_end_to_end():
         assert len(laps) == 3, laps
         assert abs(laps[1] - 3.0) < 0.1 and abs(laps[2] - 3.5) < 0.1
         sent = [v for k, v in fake._get(laps_path).items() if not k.startswith("!")]
-        assert [s["lapTime"] for s in sent] == laps
+        assert [s["lapTime"] for s in sent] == laps[1:]     # 起点の 999 は送らない
         assert all(s["pilotName"] == "F4" and len(s["time"]) == 8 for s in sent)
-        # セッション: 起点の通過の時刻を全ラップに同じ値で入れ、周回数は起点が 0
-        assert [s["sessionLap"] for s in sent] == [0, 1, 2], sent
-        assert {s["sessionStart"] for s in sent} == {sent[0]["time"]}, sent
+        # セッション: 起点の通過の時刻を全ラップに同じ値で入れ、周回数は 1 から
+        from app.firebase_sync import _hms
+        start = _hms(events[0].wall)
+        assert [s["sessionLap"] for s in sent] == [1, 2], sent
+        assert {s["sessionStart"] for s in sent} == {start}, sent
         print("sent:", sent)
 
 
@@ -1717,6 +1721,23 @@ def test_idle_reset_band():
         # 起点がリセットされたら次の起点の時刻に変わる
         assert events[0].session_start == events[0].wall == events[1].session_start, events
         assert events[2].session_start == events[2].wall > events[1].session_start, events
+
+
+def test_firebase_skips_start():
+    """App.on_lap は起点（スタートの通過、周回数 0）を Firebase に送らず、周回だけをセッションの情報付きで送る。"""
+    import main
+    from app.capture import PassEvent
+    with tempfile.TemporaryDirectory() as d:
+        app = main.App(Config(os.path.join(d, "config.yaml")).load())
+        app.sound = types.SimpleNamespace(play=lambda *a: None, announce=lambda *a, **k: None)
+        app.workers = [types.SimpleNamespace(path="usb0", source=0)]
+        pushed = []
+        app.fb.push_lap = lambda *a: pushed.append(a)
+        app.on_lap(PassEvent(0, "F1", 1.0, 1000.0, 999.0, "TARO", 0, 0.0, 1000.0))        # 起点
+        app.on_lap(PassEvent(0, "F1", 2.0, 1010.0, 10.0, "TARO", 1, 10.0, 1000.0))
+        app.on_lap(PassEvent(0, "F1", 3.0, 1019.5, 9.5, "TARO", 2, 19.5, 1000.0))
+        assert pushed == [("TARO", 10.0, 1010.0, 1000.0, 1), ("TARO", 9.5, 1019.5, 1000.0, 2)], pushed
+        assert app.laplog.count("usb0") == 3        # 手元の記録には起点も残す
 
 
 def test_firebase_offline():

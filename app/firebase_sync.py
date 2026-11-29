@@ -2,7 +2,8 @@
 
 書き込み先: {root}/laps_YYYY-MM-DD/{pushId} = {time: "HH:MM:SS", pilotName: バンド名, lapTime: 秒,
                                                sessionStart: "HH:MM:SS", sessionLap: 周回数}
-（lap2firebase の形式に sessionStart と sessionLap を足したもの。閲覧ページはこの2つでセッションを分ける）
+（lap2firebase の形式に sessionStart と sessionLap を足したもの。閲覧ページはこの2つでセッションを分ける。
+  起点（スタートの通過、lapTime 999）は送らない。main.App.on_lap で周回数 0 の通過を除く）
 コース設定: {root}/laps_YYYY-MM-DD/!trackSetting
 
 オフラインでも計測は止めない。送信は1回だけ試し（timeout_sec 秒であきらめる）、失敗したら
