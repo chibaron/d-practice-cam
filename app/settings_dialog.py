@@ -75,10 +75,9 @@ def show_voice_progress(total: int, work) -> bool:
     win.resizable(False, False)
     frm = ttk.Frame(win, padding=16)
     frm.pack(fill="both", expand=True)
-    minutes = max(1, round(total * 0.3 / 60))
     ttk.Label(frm, justify="left", text=tr(
         "Making the Japanese announcement voice.\n"
-        "d-practice-cam starts when this is done (about {minutes} min).", minutes=minutes)).pack(anchor="w")
+        "d-practice-cam starts when this is done.")).pack(anchor="w")
     bar = ttk.Progressbar(frm, length=420, maximum=max(1, total), mode="determinate")
     bar.pack(fill="x", pady=(12, 4))
     count = ttk.Label(frm, text=f"0 / {total}")

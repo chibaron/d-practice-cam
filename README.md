@@ -11,7 +11,7 @@ For Windows 10/11.
 There are two downloads on the [Releases](https://github.com/chibaron/d-practice-cam/releases/latest) page:
 
 - `d-practice-cam_en_<date>.zip` (English): Announcements use Windows speech synthesis.
-- `d-practice-cam_ja_<date>.zip` (Japanese): The English version plus the VOICEVOX parts that make the Japanese announcement voice (VOICEVOX, Shikoku Metan). Announcements start in Japanese. **The voice is made at the first start, so the app takes about 7 minutes to start the first time** (see below).
+- `d-practice-cam_ja_<date>.zip` (Japanese): The English version plus the VOICEVOX parts that make the Japanese announcement voice (VOICEVOX, Shikoku Metan). Announcements start in Japanese. **The voice is made at the first start, so the app takes some time to start the first time** (see below).
 
 ## What's in the folder
 
@@ -139,7 +139,7 @@ The app reads the QR code that appears in the video when a drone starts up and u
 - If someone passes during an announcement, the announcement stops and the lap sound plays first.
 - The English version announces in English with Windows speech synthesis. An English voice must be installed.
 - The Japanese version announces in Japanese with the voice in `sound\voice\`. You can switch the language under `Announcement language` on the QR & Announcements tab. Without `sound\voice\`, Japanese uses Windows speech synthesis (a Japanese voice must be installed in Windows).
-- **The Japanese voice (Japanese version) is made at the first start**: The app makes the wav files for set phrases (lap times, lap counts, entry, and so on; about 1350 files) in the Shikoku Metan voice with the bundled VOICEVOX parts (`voicevox\`), and puts them in `sound\voice\`. A window shows the progress, and the app does not start until it is done (about 7 minutes; it depends on the PC). If you press Quit, the files already made are kept, and the rest are made at the next start. If wav files go missing from `sound\voice\` later (for example, you delete them), they are made again at the next start. Pilot names go in `sound\pilot\`.
+- **The Japanese voice (Japanese version) is made at the first start**: The app makes the wav files for set phrases (lap times, lap counts, entry, and so on; about 1350 files) in the Shikoku Metan voice with the bundled VOICEVOX parts (`voicevox\`), and puts them in `sound\voice\`. A window shows the progress, and the app does not start until it is done. If you press Quit, the files already made are kept, and the rest are made at the next start. If wav files go missing from `sound\voice\` later (for example, you delete them), they are made again at the next start. Pilot names go in `sound\pilot\`.
 - **Pilot names are not included** (only `CHO!`, `GORI`, and `KUMACHAN` are in `sound\pilot\` of the Japanese version). In the Japanese version, the app makes `sound\pilot\<name>.wav` in the VOICEVOX voice (Shikoku Metan, the same as `sound\voice\`) for a name that has no wav. The Japanese version includes the VOICEVOX speech synthesis parts (`voicevox\`), so this works even on a PC without VOICEVOX (see below).
 - `Announce lap count and total` on the QR & Announcements tab sets whether the lap count and total time are read.
 - To turn off all sounds, set `enabled` to `false` under `sound` in `config.yaml`.

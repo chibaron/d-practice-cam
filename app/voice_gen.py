@@ -2,7 +2,7 @@
 
 起動したとき、アナウンスが日本語で、voicevox/ があり、sound/voice に無い wav があれば、作り終わるまで
 アプリを始めない（main.make_missing_voice。進み具合は settings_dialog.show_voice_progress のウィンドウ）。
-この PC で約7分（1個 約0.3秒 × 約1350個）。作った wav は残るので、途中でやめても次の起動で続きから作る。
+作った wav は残るので、途中でやめても次の起動で続きから作る。
 tools/make_voice.py（起動している VOICEVOX で作る開発用）も voice_items() を使う。
 """
 from __future__ import annotations

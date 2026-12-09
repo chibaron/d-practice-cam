@@ -35,8 +35,8 @@ JA = {
         "OK: 消して空から始める\nキャンセル: 残して続きから記録する",
     # ---------- 起動時に日本語の声を作る ----------
     "Japanese voice": "日本語の声",
-    "Making the Japanese announcement voice.\nd-practice-cam starts when this is done (about {minutes} min).":
-        "日本語のアナウンスの声を作っています。\n作り終わると d-practice-cam が起動します（約{minutes}分）。",
+    "Making the Japanese announcement voice.\nd-practice-cam starts when this is done.":
+        "日本語のアナウンスの声を作っています。\n作り終わると d-practice-cam が起動します。",
     "Quit: stop and close d-practice-cam. The files already made are kept, and the rest are made at the next start.":
         "終了: 作るのをやめて d-practice-cam を閉じます。作った分は残り、残りは次の起動で作ります。",
     "Stopping...": "止めています...",
