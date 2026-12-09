@@ -592,9 +592,44 @@ def confirm_clear_laps(folder: str, ask=None) -> None:
         log.info("Keeping the lap file (%d pass(es))", n)
 
 
+def make_missing_voice(config, show=None) -> bool:
+    """アナウンスが日本語で、同梱の VOICEVOX CORE（voicevox/）があり、sound/voice に無い wav があれば、
+    作り終わるまで進み具合のウィンドウを出して待つ（アプリはその後に始める）。
+    アプリを始めてよければ True、ユーザーがやめたら False。show はテストで差し替える（既定は Tk のウィンドウ）。"""
+    from app import sound, voice_gen, voicevox_local
+    if config.data.get("speech", {}).get("language") != "ja":
+        return True                         # 英語は sound/voice を使わない
+    local = config.resolve_path(sound.VOICEVOX_LOCAL_DIR) if sound.VOICEVOX_LOCAL_DIR else ""
+    if not voicevox_local.available(local):
+        return True                         # 英語版の zip・voicevox/ を消した: 無い wav は音声合成で読む
+    voice_dir = config.resolve_path(sound.VOICE_DIR)
+    items = voice_gen.missing_items(voice_dir)
+    if not items:
+        return True
+    log.info("Making %d Japanese voice file(s) with the bundled VOICEVOX CORE", len(items))
+
+    def work(progress, stop):
+        made, failed = voice_gen.make_items(voice_dir, local, items, progress, stop)
+        log.info("Made %d Japanese voice file(s)%s", made, f", {failed} failed" if failed else "")
+
+    if show is None:
+        from app.settings_dialog import show_voice_progress as show
+    try:
+        ok = show(len(items), work)
+    except Exception as e:                  # tkinter が無い環境など: ウィンドウを出さずに作る
+        log.error("Cannot open the window for making the Japanese voice: %s", e)
+        work(None, None)
+        return True
+    if not ok:
+        log.info("Quit while making the Japanese voice")
+    return ok
+
+
 def run_app(args):
     config = Config(args.config).load()
     set_language(config.ui_language())      # 起動時の確認から Tk の画面の言語にする
+    if not make_missing_voice(config):      # 日本語の声を作り終わるまでは始めない
+        return
     confirm_clear_laps(laps_folder(config))
     App(config, args.video).run()
 

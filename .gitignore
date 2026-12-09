@@ -10,6 +10,8 @@ __pycache__/
 .venv/
 # lap2firebase からコピーした音声 wav（約71MB）
 sound/voice/
+# 同梱する VOICEVOX CORE の部品（約170MB。python tools/get_voicevox.py で取る。日本語版の zip に入れる）
+voicevox/
 # パイロットの名前.wav（VOICEVOX で作る。人の名前なので Git にも公開用の exe にも入れない）
 sound/pilot/
 # パイロットの名前.wav をまとめた zip など（人の名前なので Git に入れない）

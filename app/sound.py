@@ -3,14 +3,14 @@
 アナウンスは lap2firebase の wav（VOICEVOX）で「名前.wav → entry.wav / start.wav」と鳴らす。
 決まった言葉（entry・start・タイム・周回数など）は sound/voice（VOICE_DIR。固定）、パイロットの名前.wav は
 speech.pilot_dir（sound/pilot。Git の管理外）に置く。パイロットの名前.wav はユーザーが VOICEVOX などで作って置ける。
-名前.wav が無ければアプリが作って pilot_dir に保存し、同じように wav をつないで鳴らす。この PC で VOICEVOX が
-起動していれば VOICEVOX（sound/voice と同じ四国めたん）で、起動していなければ Windows の音声合成（SAPI）の声で作る。
+名前.wav が無ければアプリが作って pilot_dir に保存し、同じように wav をつないで鳴らす。同梱の VOICEVOX CORE
+（日本語版の voicevox/。app/voicevox_local.py。sound/voice と同じ四国めたん）で、無ければ Windows の音声合成（SAPI）の
+声で作る。この PC で起動している VOICEVOX は使わない（tools/make_voice.py だけが使う）。
 一度作った wav は作り直さない（VOICEVOX の声にしたいときは、その wav を消すか上書きする）。どちらも作れなければ文を読み上げる。
 アナウンス中に lap 音・errorlap 音が来たら、アナウンスを止めて音を先に鳴らす。
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import queue
@@ -18,9 +18,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 import wave
 
 log = logging.getLogger(__name__)
@@ -49,12 +46,11 @@ SSFM_CREATE_FOR_WRITE = 3
 # SAPI の wav は前後の無音が長いので、sound/voice の VOICEVOX の wav（前 約0.12秒・後 約0.09秒）に合わせて切る
 SAPI_TRIM = (0.1, 0.09)
 SAPI_SILENCE = 300              # これより小さい値（16bit）は無音とみなす
-# VOICEVOX（この PC で起動しているエンジンの HTTP API。固定で設定はしない）。lap2firebase の createwav.py と同じ作り方
-VOICEVOX_URL = "http://127.0.0.1:50021"
+# VOICEVOX の声（固定で設定はしない）。lap2firebase の createwav.py・tools/make_voice.py と同じ
 VOICEVOX_SPEAKER = 2            # 四国めたん ノーマル（sound/voice の wav と同じ声）
 VOICEVOX_SPEED = 1.2
-VOICEVOX_CHECK_SEC = 1.0        # 起動しているかの確認で待つ秒数（起動していなければ、すぐ Windows の声で作る）
-VOICEVOX_TIMEOUT_SEC = 10.0     # 音声を作るのに待つ秒数
+# 同梱の VOICEVOX CORE（日本語版の exe の隣。tools/get_voicevox.py で取る）。固定で設定はしない。空なら使わない
+VOICEVOX_LOCAL_DIR = "./voicevox"
 
 
 def name_ok(name: str) -> bool:
@@ -88,39 +84,12 @@ def trim_silence(path: str, keep=SAPI_TRIM) -> None:
         w.writeframes(x.tobytes())
 
 
-def voicevox_synth(text: str) -> bytes | None:
-    """この PC で VOICEVOX が起動していれば、text を読んだ wav（16bit モノラル 24kHz。sound/voice と同じ形式）の
-    バイト列を返す。起動していない・失敗したら None。"""
-    try:
-        with urllib.request.urlopen(f"{VOICEVOX_URL}/version", timeout=VOICEVOX_CHECK_SEC):
-            pass
-    except (OSError, ValueError):
-        return None                 # 起動していない（ふつうのこと。ログには出さない）
-    q = urllib.parse.urlencode({"text": text, "speaker": VOICEVOX_SPEAKER})
-    try:
-        with urllib.request.urlopen(urllib.request.Request(f"{VOICEVOX_URL}/audio_query?{q}", method="POST"),
-                                    timeout=VOICEVOX_TIMEOUT_SEC) as r:
-            query = json.loads(r.read())
-        query.update(speedScale=VOICEVOX_SPEED, outputSamplingRate=24000, outputStereo=False)
-        req = urllib.request.Request(f"{VOICEVOX_URL}/synthesis?speaker={VOICEVOX_SPEAKER}", method="POST",
-                                     data=json.dumps(query).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=VOICEVOX_TIMEOUT_SEC) as r:
-            data = r.read()
-    except (OSError, ValueError) as e:
-        log.warning("VOICEVOX is running but could not make the voice: %s", e)
+def make_voicevox_name_wav(name: str, pilot_dir: str, local_dir: str) -> str | None:
+    """同梱の VOICEVOX CORE（local_dir。voicevox/）で pilot_dir に「名前.wav」を作る。作れなければ None。"""
+    if not pilot_dir or not local_dir or not name_ok(name):
         return None
-    if data[:4] != b"RIFF":
-        log.warning("VOICEVOX did not return a wav")
-        return None
-    return data
-
-
-def make_voicevox_name_wav(name: str, pilot_dir: str) -> str | None:
-    """VOICEVOX が起動していれば、pilot_dir に「名前.wav」を作る。作れなければ None。"""
-    if not pilot_dir or not name_ok(name):
-        return None
-    data = voicevox_synth(name)
+    from app import voicevox_local
+    data = voicevox_local.synth(local_dir, name, VOICEVOX_SPEAKER, VOICEVOX_SPEED)
     if not data:
         return None
     path = os.path.join(pilot_dir, f"{name}.wav")
@@ -133,7 +102,7 @@ def make_voicevox_name_wav(name: str, pilot_dir: str) -> str | None:
     except OSError as e:
         log.warning("Cannot save %s: %s", path, e)
         return None
-    log.info("Created %s with VOICEVOX", path)
+    log.info("Created %s with the bundled VOICEVOX CORE", path)
     return path
 
 
@@ -337,19 +306,22 @@ class SoundPlayer:
 
     def _gen_run(self):
         """名前.wav を pilot_dir に作ってからアナウンスを鳴らす（作れなければ音声合成で文を読む）。
-        VOICEVOX が起動していれば VOICEVOX で、起動していなければ Windows の声（SAPI）で作る。
+        同梱の VOICEVOX CORE で、無ければ Windows の声（SAPI）で作る。同梱の VOICEVOX CORE は、作るものが無くなったら手放す（メモリを空ける）。
         名前.wav が無いパイロットのアナウンスはここを順に通るので、そのパイロットの中で順番は入れ替わらない。"""
         while True:
             item = self._gen.get()
             cfg, band, name, key, wav_dir, pilot_dir = item[:6]
             try:
-                if not name_wav(name, pilot_dir, wav_dir) and not make_voicevox_name_wav(name, pilot_dir):
+                local = self.config.resolve_path(VOICEVOX_LOCAL_DIR) if VOICEVOX_LOCAL_DIR else ""
+                if not name_wav(name, pilot_dir, wav_dir) and not make_voicevox_name_wav(name, pilot_dir, local):
                     make_sapi_name_wav(name, pilot_dir,
                                        self._get_gen_voice(str(cfg.get("voice", "") or ""),
                                                            str(cfg.get("language", "ja"))))
             except Exception as e:
                 log.warning("Cannot create the name wav: %s", e)
             self._enqueue(*item)
+            if self._gen.empty() and "app.voicevox_local" in sys.modules:
+                sys.modules["app.voicevox_local"].close()
 
     def _run(self):
         while True:

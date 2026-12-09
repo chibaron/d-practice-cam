@@ -9,7 +9,9 @@ exe のバージョンは作った日（YYYYMMDD。app/version.py）で、画面
 どちらも build/ の下で作ってから dist/ に中身を入れ替える。自分の PC 用では、exe が書いた laps/（毎日の全ラップ）と
 sound/pilot/（パイロットの名前.wav）は残す。公開用の sound/pilot/ には、日本語版の zip に PUBLIC_PILOTS の3つだけを入れる。
 exe の隣に sound/、debug.bat、README.md、README_jp.md、docs/images/（README の画像）を置く。
-sound/voice/（日本語音声の wav）は自分の PC 用と、公開用の日本語版の zip に入れる。
+sound/voice/（日本語音声の wav）は自分の PC 用にだけ入れる（公開用の日本語版は、初めて起動したときに
+同梱の VOICEVOX CORE で作る。app/voice_gen.py）。voicevox/（同梱の VOICEVOX CORE の部品。tools/get_voicevox.py で取る）は
+自分の PC 用と、公開用の日本語版の zip に入れる。
 自分の PC 用では config.yaml・firebase.yaml（あれば）、firebase.example.yaml、docs/firebase.md もコピーする。
 Firebase の鍵（serviceAccount.json）はどちらでもコピーしない。
 
@@ -21,10 +23,11 @@ Firebase の鍵（serviceAccount.json）はどちらでもコピーしない。
     firebase.yaml を置いてもつながない）と、Firebase あり（firebase.example.yaml・docs/firebase.md も入れる）
   - Firebase なしから
       dist/d-practice-cam_en_YYYYMMDD.zip（英語版。日本語音声を入れない）と
-      dist/d-practice-cam_ja_YYYYMMDD.zip（日本語版。英語版に sound/voice/ と、sound/pilot/ の PUBLIC_PILOTS の名前.wav を足したもの）、
+      dist/d-practice-cam_ja_YYYYMMDD.zip（日本語版。英語版に sound/pilot/ の PUBLIC_PILOTS の名前.wav と
+      voicevox/ を足したもの。sound/voice/ は入れず、初めて起動したときに作る）、
     Firebase ありから
       dist/d-practice-cam_ja_firebase_YYYYMMDD.zip（日本語版と同じ音声を足したもの）を作る
-    （日本語版は、初めて起動したとき sound/voice の wav を見てアナウンスを日本語で始める。app/config.py）
+    （日本語版は、初めて起動したとき voicevox/ を見てアナウンスを日本語で始める。app/config.py）
   - dist/public/d-practice-cam/ は英語版の中身
 """
 from __future__ import annotations
@@ -58,6 +61,8 @@ LAPS_DIR = "laps"      # exe が全ラップ（laps.jsonl）を書くフォル�
 KEEP = (LAPS_DIR, os.path.join("sound", "pilot"))   # 自分の PC 用の dist で exe が書いたもの。作り直しても消さない
 # 日本語版の zip の sound/pilot/ に入れるパイロットの名前.wav（VOICEVOX で作ったもの。ほかの名前は入れない）
 PUBLIC_PILOTS = ("CHO!", "GORI", "KUMACHAN")
+# 公開用の sound/ に入れる効果音（tools/make_sounds.py で作ったもの）。これ以外は sound/ に入れない
+PUBLIC_SOUNDS = ("lap.wav", "bestlap.wav", "errorlap.wav", "boot.wav")
 # exe のバージョン（作った日 YYYYMMDD）。app/_build_version.py に書いて exe に入れ、公開用 zip の名前にも使う
 VERSION = f"{datetime.date.today():%Y%m%d}"
 BUILD_VERSION_PY = os.path.join(ROOT, "app", "_build_version.py")
@@ -70,7 +75,7 @@ DEBUG_BAT = (
 
 # exe に入るパッケージの起点（requirements.txt）。ここから依存をたどってライセンスを集める
 TOP_PACKAGES = ["opencv-contrib-python", "numpy", "PyYAML", "firebase-admin", "cv2-enumerate-cameras", "comtypes",
-                "fpv-gate-marker"]
+                "fpv-gate-marker", "voicevox_core"]
 FIREBASE_PACKAGE = "firebase-admin"     # Firebase なしの exe には入れない（ライセンス文も入れない）
 # 依存はたどらずに入れるもの（PyInstaller の起動部分が exe に入る。PyInstaller の依存は exe に入らない）
 EXTRA_PACKAGES = ["pyinstaller"]
@@ -95,17 +100,11 @@ LICENSE_README = """d-practice-cam に同梱しているソフトウェアのラ
   （pyinstaller/COPYING.txt の「Bootloader Exception」）。
 - Microsoft Visual C++ ランタイム（VCRUNTIME140.dll など）は Microsoft の再配布可能なファイルです。
 - 効果音（sound/lap.wav・bestlap.wav・errorlap.wav・boot.wav）は、このアプリのために tools/make_sounds.py で作った音です。
-"""
-
-# 日本語版の sound/voice/ に入れる説明（クレジットを含む）
-VOICE_README = """d-practice-cam Japanese voice / 日本語音声
-=========================================
-
-Japanese announcement voice (wav). Used when Announcement language in the settings (S key) is Japanese.
-
-日本語のアナウンスの声（wav）です。設定画面（S キー）の Announcement language が Japanese のときに使います。
-
-VOICEVOX:四国めたん
+- 日本語版の voicevox/ には VOICEVOX CORE の部品が入っています（日本語のアナウンスの声とパイロットの名前を
+  VOICEVOX の声で作るため）。
+  VOICEVOX ONNX Runtime（voicevox/onnxruntime/TERMS.txt、third-party-notices.html）、
+  VOICEVOX 音声モデル（voicevox/models/TERMS.txt、README.txt）、
+  Open JTalk の辞書（voicevox/dict/*/COPYING、修正 BSD ライセンス）。VOICEVOX:四国めたん
 """
 
 
@@ -181,15 +180,34 @@ def remove_unused_ffmpeg(internal: str) -> None:
             print("使わない dll を外しました:", os.path.basename(dll))
 
 
-def voice_wavs() -> list:
-    """日本語音声（sound/voice/）の wav の名前。"""
-    voice = os.path.join(ROOT, "sound", "voice")
-    return sorted(fn for fn in os.listdir(voice) if fn.lower().endswith(".wav")) if os.path.isdir(voice) else []
+VOICEVOX_DIR = os.path.join(ROOT, "voicevox")     # 同梱の VOICEVOX CORE の部品（tools/get_voicevox.py）
+# 日本語版の voicevox/ に入れる説明（クレジットを含む）
+VOICEVOX_README = """d-practice-cam: VOICEVOX CORE / 同梱の VOICEVOX CORE
+=================================================
+
+Used to make the Japanese announcement voice (sound/voice, at the first start) and the wav of
+each pilot name in the VOICEVOX voice. Without this folder, Japanese is read with Windows speech synthesis.
+
+日本語のアナウンスの声（sound/voice。初めて起動したときに作ります）と、パイロットの名前の wav を
+VOICEVOX の声で作るのに使います。このフォルダが無いと、日本語は Windows の音声合成で読みます。
+
+VOICEVOX:四国めたん
+
+- onnxruntime/  VOICEVOX ONNX Runtime (TERMS.txt)
+- models/       VOICEVOX voice model 0.vvm (TERMS.txt, README.txt)
+- dict/         Open JTalk dictionary (COPYING)
+"""
+
+
+def voicevox_files() -> list:
+    """voicevox/ のファイル（voicevox/ からの相対パス）。"""
+    return sorted(os.path.relpath(os.path.join(top, fn), VOICEVOX_DIR)
+                  for top, _, files in os.walk(VOICEVOX_DIR) for fn in files)
 
 
 def make_zip(folder: str, lang: str, suffix: str = "") -> str:
-    """公開用の zip。en は folder の中身（日本語音声なし）、ja はそれに sound/voice/ の wav と説明、
-    sound/pilot/ の PUBLIC_PILOTS の名前.wav を足したもの。suffix は名前に付ける（"_firebase"）。"""
+    """公開用の zip。en は folder の中身（日本語音声なし）、ja はそれに sound/pilot/ の PUBLIC_PILOTS の名前.wav と
+    voicevox/ を足したもの（sound/voice/ は初めて起動したときに作るので入れない）。suffix は名前に付ける（"_firebase"）。"""
     path = os.path.join(DIST, f"{NAME}_{lang}{suffix}_{VERSION}.zip")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for top, _, files in os.walk(folder):
@@ -197,15 +215,18 @@ def make_zip(folder: str, lang: str, suffix: str = "") -> str:
                 full = os.path.join(top, fn)
                 z.write(full, os.path.join(NAME, os.path.relpath(full, folder)))
         if lang == "ja":
-            for fn in voice_wavs():
-                z.write(os.path.join(ROOT, "sound", "voice", fn), os.path.join(NAME, "sound", "voice", fn))
-            z.writestr(os.path.join(NAME, "sound", "voice", "README.txt"),
-                       VOICE_README.replace("\n", "\r\n").encode("utf-8-sig"))
             for name in PUBLIC_PILOTS:
                 src = os.path.join(ROOT, "sound", "pilot", f"{name}.wav")
                 if not os.path.isfile(src):
                     sys.exit(f"日本語版に入れるパイロットの wav がありません: {src}")
                 z.write(src, os.path.join(NAME, "sound", "pilot", f"{name}.wav"))
+            if not voicevox_files():
+                sys.exit(f"日本語版に入れる VOICEVOX CORE の部品がありません。python tools/get_voicevox.py で取ってください: "
+                         f"{VOICEVOX_DIR}")
+            for rel in voicevox_files():
+                z.write(os.path.join(VOICEVOX_DIR, rel), os.path.join(NAME, "voicevox", rel))
+            z.writestr(os.path.join(NAME, "voicevox", "README_d-practice-cam.txt"),
+                       VOICEVOX_README.replace("\n", "\r\n").encode("utf-8-sig"))
     return path
 
 
@@ -285,6 +306,8 @@ def build(dist: str, public: bool, firebase: bool = True) -> str:
             "--hidden-import", "comtypes.client",
             "--hidden-import", "comtypes.stream",
             "--hidden-import", "app._build_version",
+            "--hidden-import", "app.voicevox_local",
+            "--collect-all", "voicevox_core",       # Rust の拡張（_rust.pyd）
             # FGM（fpv-gate-marker）を pip install -e で入れているときにも見つかるよう、場所を教える
             "--paths", FGM_DIR,
             "--hidden-import", "fgm",
@@ -299,12 +322,17 @@ def build(dist: str, public: bool, firebase: bool = True) -> str:
             sys.exit(f"Firebase なしの exe に Firebase のコードが入っています: {found[:5]}")
 
     # exe の隣に置くもの（鍵はコピーしない）
-    # パイロットの名前.wav（sound/pilot。人の名前）は公開用のフォルダには入れず、日本語版の zip に PUBLIC_PILOTS だけ足す。
-    # 日本語音声（sound/voice）も日本語版の zip で足す
+    # 公開用の sound/ は効果音（PUBLIC_SOUNDS）だけ。決めたもの以外は入れない（sound/pilot.zip などパイロットの名前の
+    # wav が前に入っていた）。パイロットの名前.wav（sound/pilot。人の名前）は日本語版の zip に PUBLIC_PILOTS だけ足す。
+    # 日本語音声（sound/voice）は公開用には入れない（日本語版は初めて起動したときに作る）
     # sample_*.wav は効果音を作るときの参考に置いた音（出どころの分からない音）なので入れない
-    shutil.copytree(os.path.join(ROOT, "sound"), os.path.join(out, "sound"), dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns("pilot", "voice", "sample_*") if public
-                    else shutil.ignore_patterns("sample_*"))
+    if public:
+        os.makedirs(os.path.join(out, "sound"), exist_ok=True)
+        for fn in PUBLIC_SOUNDS:
+            shutil.copy2(os.path.join(ROOT, "sound", fn), os.path.join(out, "sound", fn))
+    else:
+        shutil.copytree(os.path.join(ROOT, "sound"), os.path.join(out, "sound"), dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("sample_*"))
     names = ["README.md", "README_jp.md", "LICENSE"]
     # PC ごとの設定（URL・USB のパスなど）は公開用には入れない。Firebase の説明とひな形は Firebase ありだけ
     if not public:
@@ -316,6 +344,9 @@ def build(dist: str, public: bool, firebase: bool = True) -> str:
             shutil.copy2(os.path.join(ROOT, name), out)
     # README の画像（docs/images）。README から相対パスで見ているので、同じ場所に置く
     shutil.copytree(os.path.join(ROOT, "docs", "images"), os.path.join(out, "docs", "images"), dirs_exist_ok=True)
+    # 同梱の VOICEVOX CORE の部品。公開用は日本語版の zip で足す
+    if not public and voicevox_files():
+        shutil.copytree(VOICEVOX_DIR, os.path.join(out, "voicevox"), dirs_exist_ok=True)
     if firebase:
         shutil.copy2(os.path.join(ROOT, "docs", "firebase.md"), os.path.join(out, "docs"))
     with open(os.path.join(out, "debug.bat"), "w", encoding="cp932", newline="") as f:
@@ -331,7 +362,8 @@ def build(dist: str, public: bool, firebase: bool = True) -> str:
         for fn in files:
             low = fn.lower()
             if low.startswith("serviceaccount") or "firebase-adminsdk" in low or \
-                    (public and low in ("config.yaml", "firebase.yaml") and top == out) or low.endswith(".log"):
+                    (public and low in ("config.yaml", "firebase.yaml") and top == out) or low.endswith(".log") or \
+                    (public and os.path.relpath(top, out) == "sound" and fn not in PUBLIC_SOUNDS):
                 sys.exit(f"配ってはいけないファイルが出力先にあります。削除してください: {os.path.join(top, fn)}")
     return out
 
@@ -344,18 +376,12 @@ def main():
     if args.public:
         out = build(PUBLIC_STAGE, True, firebase=False)
         print("\n英語版の zip:", make_zip(out, "en"))
-        if voice_wavs():
-            print("日本語版の zip:", make_zip(out, "ja"))
-        else:
-            print("※ sound/voice に wav が無いため、日本語版の zip は作りませんでした")
+        print("日本語版の zip:", make_zip(out, "ja"))
         dest = os.path.join(PUBLIC_DIST, NAME)
         if publish_folder(out, dest):
             print("公開用フォルダ:", dest)
         fb_out = build(PUBLIC_STAGE_FB, True, firebase=True)
-        if voice_wavs():
-            print("\n日本語版（Firebase あり）の zip:", make_zip(fb_out, "ja", "_firebase"))
-        else:
-            print("※ sound/voice に wav が無いため、日本語版（Firebase あり）の zip は作りませんでした")
+        print("\n日本語版（Firebase あり）の zip:", make_zip(fb_out, "ja", "_firebase"))
     else:
         out = build(STAGE, False)
         dest = os.path.join(DIST, NAME)

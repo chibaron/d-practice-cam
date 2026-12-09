@@ -54,7 +54,7 @@ sound:
   boot: ./sound/boot.wav
 speech:
   enabled: true
-  pilot_dir: ./sound/pilot        # パイロットの名前.wav（Git の管理外）。VOICEVOX などで作って置く。無い名前は Windows の声で作る
+  pilot_dir: ./sound/pilot        # パイロットの名前.wav（Git の管理外）。VOICEVOX などで作って置く。無い名前は同梱の VOICEVOX CORE（voicevox/）か Windows の声で作る
   text: '{name}、エントリー'
   start_text: '{name}、スタート'
   lap_text: '{name}、{time}'

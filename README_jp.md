@@ -11,7 +11,7 @@ Windows 10/11 用です。
 
 [Releases](https://github.com/chibaron/d-practice-cam/releases/latest) のページから、どちらかをダウンロードしてください。配布は2種類です。
 
-- `d-practice-cam_ja_日付.zip`（日本語版）: 英語版に日本語のアナウンスの声（VOICEVOX、四国めたん）を入れたものです。アナウンスは日本語で始まります
+- `d-practice-cam_ja_日付.zip`（日本語版）: 英語版に、日本語のアナウンスの声（VOICEVOX、四国めたん）を作るための VOICEVOX の部品を入れたものです。アナウンスは日本語で始まります。**初めて起動したときに声を作るので、起動まで約7分かかります**（下の説明）
 - `d-practice-cam_en_日付.zip`（英語版）: アナウンスは Windows の音声合成の英語です
 
 ## フォルダの中身
@@ -23,7 +23,8 @@ d-practice-cam\
   config.yaml             設定（無ければ起動時に作られる）
   README.md               この説明の英語版
   docs\images\            この説明の画像
-  sound\                  ラップ音・エラー音・起動音（sound\voice\ は日本語の声。日本語版のみ）
+  sound\                  ラップ音・エラー音・起動音（sound\voice\ は日本語の声。日本語版で初めて起動したときに作ります）
+  voicevox\               日本語の声を作る VOICEVOX の部品（日本語版のみ）
   _internal\              アプリ本体（触らない）
 ```
 
@@ -138,8 +139,8 @@ Betaflight の起動画面にパイロット名を QR コードで表示する�
 | 通過が無いまま解放の秒数（既定60秒）たった、または映像が無くなった（既定3秒） | 「エフワン、クリア」 |
 
 - 日本語版は `sound\voice\` の声で日本語のアナウンスをします。言語は設定画面の「QR・アナウンス」タブの「アナウンスの言語」で切り替えられます。`sound\voice\` が無いときの日本語は Windows の音声合成で読みます（Windows に日本語の声が必要です）
-- **日本語の声（日本語版）**: VOICEVOX（四国めたん）で作った決まった言葉の wav は `sound\voice\` に入っています。パイロットの名前は `sound\pilot\` に置きます
-- **パイロットの名前は入っていません**（日本語版の `sound\pilot\` には `CHO!`・`GORI`・`KUMACHAN` だけ入っています）。日本語版では、wav が無い名前はアプリが `sound\pilot\名前.wav` を作ります。この PC で VOICEVOX が起動していれば VOICEVOX の声（`sound\voice\` と同じ四国めたん）で、起動していなければ Windows の音声合成の声で作ります（下の説明）
+- **日本語の声（日本語版）は、初めて起動したときに作ります**: 決まった言葉（タイム・周回数・エントリーなど、約1350個）の wav を、同梱の VOICEVOX の部品（`voicevox\`）で四国めたんの声で作り、`sound\voice\` に置きます。作り終わるまでは進み具合のウィンドウが出て、アプリは起動しません（約7分。PC によって変わります）。「終了」で止めると、作った分は残り、残りは次の起動で作ります。`sound\voice\` の wav が足りなくなったとき（消したときなど）も、起動したときに作ります。パイロットの名前は `sound\pilot\` に置きます
+- **パイロットの名前は入っていません**（日本語版の `sound\pilot\` には `CHO!`・`GORI`・`KUMACHAN` だけ入っています）。日本語版では、wav が無い名前はアプリが `sound\pilot\名前.wav` を VOICEVOX の声（`sound\voice\` と同じ四国めたん）で作ります。日本語版には VOICEVOX の音声合成の部品（`voicevox\`）が入っているので、VOICEVOX を入れていない PC でも作れます（下の説明）
 - アナウンスの途中で誰かが通過したら、アナウンスを止めてラップ音を先に鳴らします
 - 英語のアナウンスは上の wav を使わず、Windows の音声合成で読みます（英語の声が入っている必要があります）
 - 周回数とトータルを読むかどうかは、設定画面の「QR・アナウンス」タブの「周回数とトータルもアナウンスする」で変えられます
@@ -149,9 +150,11 @@ Betaflight の起動画面にパイロット名を QR コードで表示する�
 
 日本語のアナウンスのときだけ使います（英語のアナウンスは wav を使わず、Windows の音声合成で読みます）。
 
-**かんたんな方法: VOICEVOX を起動しておく。** アプリと同じ PC で [VOICEVOX](https://voicevox.hiroshiba.jp/) を起動しておくと、wav の無い名前を初めてアナウンスするときに、アプリが VOICEVOX（四国めたん ノーマル、話速 1.2）で `sound\pilot\名前.wav` を作ります。VOICEVOX が起動していなければ、Windows の音声合成の声で作ります。
+**何もしなくても作ります。** wav の無い名前を初めてアナウンスするときに、アプリが VOICEVOX の声（四国めたん ノーマル、話速 1.2）で `sound\pilot\名前.wav` を作ります。日本語版の exe の隣の `voicevox\` フォルダに VOICEVOX の音声合成の部品（VOICEVOX CORE）が入っているので、[VOICEVOX](https://voicevox.hiroshiba.jp/) を入れていなくても作れます。
 
-- 一度作った wav は作り直しません。Windows の声で作った名前を VOICEVOX の声にしたいときは、VOICEVOX を起動してから `sound\pilot\` のその wav を消してください。次のアナウンスで作り直します
+- 1つの名前に1〜3秒かかります（その間、その名前のアナウンスは待ちます。計測やラップ音は止まりません）
+- `voicevox\` フォルダが無いとき（消したとき）は、Windows の音声合成の声で作ります
+- 一度作った wav は作り直しません。Windows の声で作った名前を VOICEVOX の声にしたいときは、`sound\pilot\` のその wav を消してください。次のアナウンスで作り直します
 - 読み方が違うとき（英字の名前など）は、下の手順で自分で wav を作って入れてください
 
 **自分で作る方法:**
@@ -238,7 +241,8 @@ ch はこのアプリで設定したバンドを使います。相手のソフ�
 
 - このアプリは MIT ライセンスです（`LICENSE`）
 - このアプリは OpenCV、Python、numpy などのオープンソースソフトウェアを使っています。各ライセンスは `THIRD_PARTY_LICENSES\` にあります
-- 日本語アナウンスの声（日本語版の `sound\voice\`）: VOICEVOX:四国めたん
+- 日本語アナウンスの声（日本語版でアプリが作る `sound\voice\` とパイロットの名前の wav）: VOICEVOX:四国めたん
+- 日本語版の `voicevox\` には VOICEVOX の音声合成の部品が入っています（[VOICEVOX CORE](https://github.com/VOICEVOX/voicevox_core) は MIT ライセンス）。VOICEVOX ONNX Runtime と VOICEVOX 音声モデルの利用規約は `voicevox\onnxruntime\TERMS.txt` と `voicevox\models\TERMS.txt`、Open JTalk の辞書のライセンスは `voicevox\dict\open_jtalk_dic_utf_8-1.11\COPYING` にあります。作った声を使うときは「VOICEVOX:四国めたん」のクレジットを書いてください
 - 効果音（`sound\lap.wav`・`bestlap.wav`・`errorlap.wav`・`boot.wav`）: このアプリのために作った音です（アプリと同じ扱いで使えます）
 
 ## 開発者向け
@@ -250,12 +254,13 @@ pip install -r requirements.txt
 python main.py                      # ソースから起動（--video a.mp4 で受信器なしでも試せる）
 python tests/test_app.py            # 合成映像での動作確認
 python tools/make_voice.py          # 日本語の声（sound\voice\）を VOICEVOX で作る（先に VOICEVOX を起動する）
+python tools/get_voicevox.py        # 日本語版に入れる VOICEVOX CORE の部品を voicevox\ に取る（利用規約に同意して取る）
 pip install pyinstaller
 python tools/build_exe.py           # dist\d-practice-cam\ に exe を作る（約300MB）
 python tools/build_exe.py --public  # 公開用 zip（dist\d-practice-cam_en_日付.zip と dist\d-practice-cam_ja_日付.zip）を作る
 ```
 
-`tools/build_exe.py` は exe の隣に `sound\`（`sound\voice\` を含む）、`config.yaml`（あれば）、`debug.bat`、`README.md`、`README_jp.md` を置きます。公開用（`--public`）には `config.yaml` を入れず、`sound\voice\` は日本語版の zip にだけ入れます。`config.yaml` がまだ無く `sound\voice\` に wav があるときは、アナウンスを日本語で始めます。
-`sound\voice\`（音声 wav、約71MB）と `config.yaml` は Git の管理外です。
+`tools/build_exe.py` は exe の隣に `sound\`（`sound\voice\` を含む）、`voicevox\`（あれば）、`config.yaml`（あれば）、`debug.bat`、`README.md`、`README_jp.md` を置きます。公開用（`--public`）には `config.yaml` と `sound\voice\` を入れず（`sound\` は効果音だけ）、`voicevox\` は日本語版の zip にだけ入れます。`config.yaml` がまだ無く、`sound\voice\` に wav があるか `voicevox\` があるときは、アナウンスを日本語で始めます。
+`sound\voice\`（音声 wav、約71MB）、`voicevox\`（約170MB）と `config.yaml` は Git の管理外です。
 
-日本語の声の wav はこのリポジトリには入っていません（日本語版の zip にだけ入っています）。ソースから日本語版を作るときは、[VOICEVOX](https://voicevox.hiroshiba.jp/) を起動して `python tools/make_voice.py` を実行すると、`sound\voice\` の wav を全部作ります（四国めたん ノーマル、話速 1.2）。配るときは「VOICEVOX:四国めたん」のクレジットを書いてください。
+日本語の声の wav はこのリポジトリにも公開用の zip にも入っていません。`voicevox\` があれば、アプリが起動したときに作ります。[VOICEVOX](https://voicevox.hiroshiba.jp/) を起動して `python tools/make_voice.py` を実行しても、`sound\voice\` の wav を全部作れます（四国めたん ノーマル、話速 1.2）。配るときは「VOICEVOX:四国めたん」のクレジットを書いてください。

@@ -5,11 +5,13 @@
     python tools/make_voice.py --force      # 全部作り直す
     python tools/make_voice.py --out tmp/   # 別のフォルダに
 
-声は四国めたん ノーマル（speaker 2）、話速 1.2、16bit モノラル 24kHz（app.sound.voicevox_synth と同じ。
+声は四国めたん ノーマル（speaker 2）、話速 1.2、16bit モノラル 24kHz（アプリが同梱の VOICEVOX CORE で名前を作るのと同じ。
 lap2firebase の createwav.py と同じ作り方）。wav はリポジトリに入れず、公開用の日本語版 zip にだけ入れる。
 作った音声を使うときは「VOICEVOX:四国めたん」のクレジットを書く（README と zip の README.txt に書いてある）。
 
-作るもの（アプリが使う名前。app.sound.announce_parts）:
+アプリも、日本語版で sound/voice に無い wav があれば、起動したときに同梱の VOICEVOX CORE で作る（app/voice_gen.py）。
+
+作るもの（アプリが使う名前。app.sound.announce_parts。app.voice_gen.voice_items）:
     50.wav〜599.wav     ラップのタイム（0.1秒単位。「5.0」〜「59.9」。60秒以上はアナウンスしない）
     lap1.wav〜lap99.wav 周回数（「1周」）
     total0.wav〜total599.wav  トータル（「35秒」「1分5秒」）
@@ -19,46 +21,66 @@ lap2firebase の createwav.py と同じ作り方）。wav はリポジトリに�
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
+import urllib.parse
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from app import sound                                   # noqa: E402
-from app.settings_dialog import BAND_CHOICES            # noqa: E402
+from app.voice_gen import voice_items, write_wav        # noqa: E402  作るもの（アプリが起動時に作るのと同じ）
 
-MIN_TENTHS = 50         # 5.0秒より短いラップの wav は作らない（lap2firebase と同じ。無ければ音声合成で読む）
+# この PC で起動している VOICEVOX のエンジン（HTTP API）
+VOICEVOX_URL = "http://127.0.0.1:50021"
+VOICEVOX_CHECK_SEC = 1.0        # 起動しているかの確認で待つ秒数
+VOICEVOX_TIMEOUT_SEC = 10.0     # 音声を作るのに待つ秒数
 
 
-def voice_items() -> list[tuple[str, str]]:
-    """(ファイル名, 読ませる文) のリスト。"""
-    items = [(f"{t}.wav", f"{t / 10:.1f}") for t in range(MIN_TENTHS, 600)]
-    items += [(f"lap{n}.wav", f"{n}周") for n in range(1, 100)]
-    items += [(f"total{s}.wav", f"{s // 60}分{s % 60}秒" if s >= 60 else f"{s}秒") for s in range(600)]
-    items += [("entry.wav", "エントリー"), ("start.wav", "スタート"), (sound.BEST_WAV, "ベストラップ更新")]
-    for band in BAND_CHOICES:
-        items += [(f"{band}.wav", band), (f"{band}_clear.wav", f"{band}、クリア")]
-    return items
+def voicevox_synth(text: str) -> bytes | None:
+    """この PC で VOICEVOX が起動していれば、text を読んだ wav（16bit モノラル 24kHz。sound/voice と同じ形式）の
+    バイト列を返す。起動していない・失敗したら None。"""
+    try:
+        with urllib.request.urlopen(f"{VOICEVOX_URL}/version", timeout=VOICEVOX_CHECK_SEC):
+            pass
+    except (OSError, ValueError):
+        return None                 # 起動していない
+    q = urllib.parse.urlencode({"text": text, "speaker": sound.VOICEVOX_SPEAKER})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{VOICEVOX_URL}/audio_query?{q}", method="POST"),
+                                    timeout=VOICEVOX_TIMEOUT_SEC) as r:
+            query = json.loads(r.read())
+        query.update(speedScale=sound.VOICEVOX_SPEED, outputSamplingRate=24000, outputStereo=False)
+        req = urllib.request.Request(f"{VOICEVOX_URL}/synthesis?speaker={sound.VOICEVOX_SPEAKER}", method="POST",
+                                     data=json.dumps(query).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=VOICEVOX_TIMEOUT_SEC) as r:
+            data = r.read()
+    except (OSError, ValueError) as e:
+        print(f"VOICEVOX で作れませんでした: {e}")
+        return None
+    if data[:4] != b"RIFF":
+        print("VOICEVOX が wav を返しませんでした")
+        return None
+    return data
 
 
 def make_voice(out: str, force: bool = False, log=print) -> tuple[int, int]:
     """out に wav を作る。(作った数, 作れなかった数)。VOICEVOX が起動していなければ (0, -1)。"""
-    if not sound.voicevox_synth("テスト"):
+    if not voicevox_synth("テスト"):
         return 0, -1
     os.makedirs(out, exist_ok=True)
     made = failed = 0
     items = [(f, s) for f, s in voice_items() if force or not os.path.exists(os.path.join(out, f))]
     for i, (fn, text) in enumerate(items):
-        data = sound.voicevox_synth(text)
+        data = voicevox_synth(text)
         if not data:
             failed += 1
             log(f"作れませんでした: {fn}（{text}）")
             continue
-        path = os.path.join(out, fn)
-        with open(path + ".tmp", "wb") as f:
-            f.write(data)
-        os.replace(path + ".tmp", path)
+        write_wav(os.path.join(out, fn), data)
         made += 1
         if made % 100 == 0:
             log(f"{i + 1}/{len(items)}")
@@ -72,7 +94,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     made, failed = make_voice(args.out, args.force)
     if failed < 0:
-        sys.exit(f"VOICEVOX に繋がりません。VOICEVOX を起動してから実行してください（{sound.VOICEVOX_URL}）")
+        sys.exit(f"VOICEVOX に繋がりません。VOICEVOX を起動してから実行してください（{VOICEVOX_URL}）")
     print(f"{args.out} に {made} 個作りました" + (f"（{failed} 個は作れませんでした）" if failed else ""))
     if failed:
         sys.exit(1)

@@ -96,7 +96,7 @@ DEFAULT_CONFIG = {
     # QR でパイロット名を読んだときの読み上げ（Windows の音声合成。lap 音が来たら止めて lap 音を優先）
     "speech": {
         "enabled": True,
-        # パイロットの「名前.wav」の置き場（Git の管理外）。ユーザーが VOICEVOX などで作って置く。無い名前は Windows の声で作る
+        # パイロットの「名前.wav」の置き場（Git の管理外）。ユーザーが VOICEVOX などで作って置く。無い名前は同梱の VOICEVOX CORE（voicevox/）か Windows の声で作る
         "pilot_dir": "./sound/pilot",
         "text": "{name}、エントリー",   # QR を読んだとき。{name} はパイロット名、{band} はバンド名
         "start_text": "{name}、スタート",   # 起点の通過（lap 音の後）。QR を読んでいない ch はバンド名
@@ -210,9 +210,13 @@ class Config:
     def load(self) -> "Config":
         """ファイルを読む。無ければ既定値で新しく作る。"""
         if not os.path.exists(self.path):
-            # 初めて起動したとき、日本語音声（sound/voice の wav）が入っていれば（日本語版の zip）日本語で始める
-            voice = os.path.join(os.path.dirname(os.path.abspath(self.path)), "sound", "voice")
-            if os.path.isdir(voice) and any(fn.lower().endswith(".wav") for fn in os.listdir(voice)):
+            # 初めて起動したとき、日本語音声（sound/voice の wav）か同梱の VOICEVOX CORE（voicevox/。sound/voice を
+            # 起動時に作れる）が入っていれば（日本語版の zip）日本語で始める
+            base = os.path.dirname(os.path.abspath(self.path))
+            voice = os.path.join(base, "sound", "voice")
+            from . import voicevox_local
+            if (os.path.isdir(voice) and any(fn.lower().endswith(".wav") for fn in os.listdir(voice))) \
+                    or voicevox_local.available(os.path.join(base, "voicevox")):
                 self.data["speech"]["language"] = "ja"
                 self.data["display"]["language"] = "ja"     # 設定画面なども日本語
             if self.has_firebase_file():

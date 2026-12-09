@@ -6,3 +6,6 @@ cv2-enumerate-cameras
 comtypes; sys_platform == "win32"
 # FpvGateMarker（FGM）。版はコミットで固定する。FGM を開発中は、続けて pip install -e ../fpv-gate-marker で手元のものに差し替える
 fpv-gate-marker @ git+https://github.com/chibaron/fpv-gate-marker@474fc144202870c1574a49c3387e9b2f7481d498
+# VOICEVOX CORE（日本語版で、VOICEVOX が起動していなくても名前を四国めたんの声で作る。PyPI に無いので Releases の wheel）。
+# 音声モデルなどの部品は python tools/get_voicevox.py で voicevox/ に取る
+voicevox_core @ https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/voicevox_core-0.17.1-cp310-abi3-win_amd64.whl ; sys_platform == "win32" and platform_machine == "AMD64"

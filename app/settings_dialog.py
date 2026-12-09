@@ -49,6 +49,67 @@ def ask_clear_laps(passes: int, path: str) -> bool:
         root.destroy()
 
 
+def show_voice_progress(total: int, work) -> bool:
+    """起動時に日本語の声（sound/voice の wav）を作る間の進み具合のウィンドウ。作り終わるまでアプリを始めない。
+    work(progress, stop) を別のスレッドで動かす（progress(済んだ数, 全部の数) を呼び、stop が立ったらやめる）。
+    作り終わったら True、Quit・×ボタンでやめたら False（アプリを終わる。作った wav は残り、次の起動で続きから作る）。"""
+    import threading
+    import tkinter as tk
+    from tkinter import ttk
+    state = {"done": 0, "finished": False, "quit": False}
+    stop = threading.Event()
+
+    def progress(done, _total):
+        state["done"] = done
+
+    def run():
+        try:
+            work(progress, stop)
+        finally:
+            state["finished"] = True
+
+    win = tk.Tk()
+    _setup_fonts(win)
+    win.title(tr("Japanese voice"))
+    win.attributes("-topmost", True)
+    win.resizable(False, False)
+    frm = ttk.Frame(win, padding=16)
+    frm.pack(fill="both", expand=True)
+    minutes = max(1, round(total * 0.3 / 60))
+    ttk.Label(frm, justify="left", text=tr(
+        "Making the Japanese announcement voice.\n"
+        "d-practice-cam starts when this is done (about {minutes} min).", minutes=minutes)).pack(anchor="w")
+    bar = ttk.Progressbar(frm, length=420, maximum=max(1, total), mode="determinate")
+    bar.pack(fill="x", pady=(12, 4))
+    count = ttk.Label(frm, text=f"0 / {total}")
+    count.pack(anchor="e")
+    ttk.Label(frm, justify="left", foreground="gray", text=tr(
+        "Quit: stop and close d-practice-cam. The files already made are kept, "
+        "and the rest are made at the next start.")).pack(anchor="w", pady=(8, 8))
+
+    def quit_():
+        state["quit"] = True
+        stop.set()
+        count.config(text=tr("Stopping..."))
+
+    ttk.Button(frm, text=tr("Quit"), command=quit_).pack(anchor="e")
+    win.protocol("WM_DELETE_WINDOW", quit_)
+    threading.Thread(target=run, name="voice-gen", daemon=True).start()
+
+    def poll():
+        if state["finished"]:
+            win.destroy()
+            return
+        bar["value"] = state["done"]
+        if not stop.is_set():
+            count.config(text=f"{state['done']} / {total}")
+        win.after(200, poll)
+
+    poll()
+    win.mainloop()
+    return not state["quit"]
+
+
 def ask_quit(measuring: bool) -> bool:
     """アプリを終わるか聞く（Q キー・×ボタン）。OK なら True。
     うっかり終わらないよう、Enter で決まるボタンは Cancel にする。"""

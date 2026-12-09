@@ -11,7 +11,7 @@ For Windows 10/11.
 There are two downloads on the [Releases](https://github.com/chibaron/d-practice-cam/releases/latest) page:
 
 - `d-practice-cam_en_<date>.zip` (English): Announcements use Windows speech synthesis.
-- `d-practice-cam_ja_<date>.zip` (Japanese): The English version plus the Japanese announcement voice (VOICEVOX, Shikoku Metan). Announcements start in Japanese.
+- `d-practice-cam_ja_<date>.zip` (Japanese): The English version plus the VOICEVOX parts that make the Japanese announcement voice (VOICEVOX, Shikoku Metan). Announcements start in Japanese. **The voice is made at the first start, so the app takes about 7 minutes to start the first time** (see below).
 
 ## What's in the folder
 
@@ -22,7 +22,8 @@ d-practice-cam\
   config.yaml          Settings (created at startup if missing)
   README_jp.md         This guide in Japanese
   docs\images\         Images for this guide
-  sound\               Lap, error, and start sounds (sound\voice\ is the Japanese voice, Japanese version only)
+  sound\               Lap, error, and start sounds (sound\voice\ is the Japanese voice, made at the first start of the Japanese version)
+  voicevox\            VOICEVOX parts that make the Japanese voice (Japanese version only)
   _internal\           The app itself (do not touch)
 ```
 
@@ -138,8 +139,8 @@ The app reads the QR code that appears in the video when a drone starts up and u
 - If someone passes during an announcement, the announcement stops and the lap sound plays first.
 - The English version announces in English with Windows speech synthesis. An English voice must be installed.
 - The Japanese version announces in Japanese with the voice in `sound\voice\`. You can switch the language under `Announcement language` on the QR & Announcements tab. Without `sound\voice\`, Japanese uses Windows speech synthesis (a Japanese voice must be installed in Windows).
-- **Japanese voice (Japanese version)**: The VOICEVOX (Shikoku Metan) wav files for set phrases are in `sound\voice\`. Pilot names go in `sound\pilot\`.
-- **Pilot names are not included** (only `CHO!`, `GORI`, and `KUMACHAN` are in `sound\pilot\` of the Japanese version). In the Japanese version, the app makes `sound\pilot\<name>.wav` for a name that has no wav. If VOICEVOX is running on this PC, it is made in the VOICEVOX voice (Shikoku Metan, the same as `sound\voice\`); if not, in the Windows speech voice (see below).
+- **The Japanese voice (Japanese version) is made at the first start**: The app makes the wav files for set phrases (lap times, lap counts, entry, and so on; about 1350 files) in the Shikoku Metan voice with the bundled VOICEVOX parts (`voicevox\`), and puts them in `sound\voice\`. A window shows the progress, and the app does not start until it is done (about 7 minutes; it depends on the PC). If you press Quit, the files already made are kept, and the rest are made at the next start. If wav files go missing from `sound\voice\` later (for example, you delete them), they are made again at the next start. Pilot names go in `sound\pilot\`.
+- **Pilot names are not included** (only `CHO!`, `GORI`, and `KUMACHAN` are in `sound\pilot\` of the Japanese version). In the Japanese version, the app makes `sound\pilot\<name>.wav` in the VOICEVOX voice (Shikoku Metan, the same as `sound\voice\`) for a name that has no wav. The Japanese version includes the VOICEVOX speech synthesis parts (`voicevox\`), so this works even on a PC without VOICEVOX (see below).
 - `Announce lap count and total` on the QR & Announcements tab sets whether the lap count and total time are read.
 - To turn off all sounds, set `enabled` to `false` under `sound` in `config.yaml`.
 
@@ -147,9 +148,11 @@ The app reads the QR code that appears in the video when a drone starts up and u
 
 This is for Japanese announcements only (English announcements do not use wav files and are read with Windows speech synthesis).
 
-**The easy way: keep VOICEVOX running.** If [VOICEVOX](https://voicevox.hiroshiba.jp/) is running on the same PC as the app, the app makes `sound\pilot\<name>.wav` with VOICEVOX (四国めたん / Shikoku Metan, ノーマル / Normal, speed 1.2) the first time a name with no wav is announced. If VOICEVOX is not running, the wav is made in the Windows speech voice.
+**It is made for you.** The first time a name with no wav is announced, the app makes `sound\pilot\<name>.wav` in the VOICEVOX voice (四国めたん / Shikoku Metan, ノーマル / Normal, speed 1.2). The `voicevox\` folder next to the exe of the Japanese version has the VOICEVOX speech synthesis parts (VOICEVOX CORE), so you do not need to install [VOICEVOX](https://voicevox.hiroshiba.jp/).
 
-- A wav is made only once. To change a name made in the Windows voice to the VOICEVOX voice, start VOICEVOX and delete that wav in `sound\pilot\`. It is made again at the next announcement.
+- Making one name takes 1 to 3 seconds. The announcement for that name waits; timing and lap sounds do not stop.
+- If the `voicevox\` folder is missing (deleted), the wav is made in the Windows speech voice.
+- A wav is made only once. To change a name made in the Windows voice to the VOICEVOX voice, delete that wav in `sound\pilot\`. It is made again at the next announcement.
 - If the name is read wrongly, make the wav yourself as follows.
 
 **Making the wav yourself:**
@@ -236,7 +239,8 @@ Other items (`betterLap`, `lapMeterMax`, and so on) are not used by this app.
 
 - This app is released under the MIT License (see `LICENSE`).
 - This app uses open source software such as OpenCV, Python, and numpy. Their licenses are in `THIRD_PARTY_LICENSES\`.
-- Japanese announcement voice (`sound\voice\`, Japanese version): VOICEVOX:四国めたん
+- Japanese announcement voice (`sound\voice\` and the pilot name wav files that the Japanese version makes): VOICEVOX:四国めたん
+- `voicevox\` of the Japanese version has the VOICEVOX speech synthesis parts ([VOICEVOX CORE](https://github.com/VOICEVOX/voicevox_core) is under the MIT License). The terms of VOICEVOX ONNX Runtime and the VOICEVOX voice model are in `voicevox\onnxruntime\TERMS.txt` and `voicevox\models\TERMS.txt` (Japanese), and the license of the Open JTalk dictionary is in `voicevox\dict\open_jtalk_dic_utf_8-1.11\COPYING`. Credit "VOICEVOX:四国めたん" when you use the voice made with them.
 - Sound effects (`sound\lap.wav`, `bestlap.wav`, `errorlap.wav`, `boot.wav`): Made for this app and can be used on the same terms as the app.
 
 ## For developers
@@ -248,12 +252,13 @@ pip install -r requirements.txt
 python main.py                      # Run from source (--video a.mp4 lets you try it without receivers)
 python tests/test_app.py            # Check operation with synthetic video
 python tools/make_voice.py          # Make the Japanese voice (sound\voice\) with VOICEVOX (start VOICEVOX first)
+python tools/get_voicevox.py        # Get the VOICEVOX CORE parts for the Japanese version into voicevox\ (you agree to the terms)
 pip install pyinstaller
 python tools/build_exe.py           # Build the exe in dist\d-practice-cam\ (about 300 MB)
 python tools/build_exe.py --public  # Build the public zips (dist\d-practice-cam_en_<date>.zip and dist\d-practice-cam_ja_<date>.zip)
 ```
 
-`tools/build_exe.py` places `sound\` (including `sound\voice\`), `config.yaml` (if present), `debug.bat`, `README.md`, and `README_jp.md` next to the exe. The public build (`--public`) leaves out `config.yaml`, and only the Japanese zip has `sound\voice\`. When `config.yaml` does not exist yet and `sound\voice\` has wav files, the app starts with Japanese announcements.
+`tools/build_exe.py` places `sound\` (including `sound\voice\`), `voicevox\` (if present), `config.yaml` (if present), `debug.bat`, `README.md`, and `README_jp.md` next to the exe. The public build (`--public`) leaves out `config.yaml` and `sound\voice\` (`sound\` has only the sound effects), and only the Japanese zip has `voicevox\`. When `config.yaml` does not exist yet and `sound\voice\` has wav files or `voicevox\` exists, the app starts with Japanese announcements.
 
-The Japanese voice wav files are not in this repository (they are in the Japanese zip only). To build the Japanese version from source, start [VOICEVOX](https://voicevox.hiroshiba.jp/) and run `python tools/make_voice.py`. It makes all the wav files in `sound\voice\` (Shikoku Metan, Normal, speed 1.2). Credit "VOICEVOX:四国めたん" when you distribute them.
-`sound\voice\` (voice wav files, about 71 MB) and `config.yaml` are not in Git.
+The Japanese voice wav files are not in this repository or in the public zips. With `voicevox\`, the app makes them when it starts. You can also make all the wav files in `sound\voice\` by starting [VOICEVOX](https://voicevox.hiroshiba.jp/) and running `python tools/make_voice.py` (Shikoku Metan, Normal, speed 1.2). Credit "VOICEVOX:四国めたん" when you distribute them.
+`sound\voice\` (voice wav files, about 71 MB), `voicevox\` (about 170 MB), and `config.yaml` are not in Git.

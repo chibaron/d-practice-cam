@@ -28,8 +28,8 @@ from app.qr import QRReader, clean_name                    # noqa: E402
 from app.sound import announce_parts, join_wavs, speech_text  # noqa: E402
 from app import sound as _snd                              # noqa: E402
 
-# テストでは、この PC で起動している本物の VOICEVOX を使わない（使うテストは偽のサーバーに向ける）
-_snd.VOICEVOX_URL = "http://127.0.0.1:1"
+# テストでは、同梱の VOICEVOX CORE（voicevox/）を使わない（使うテストは場所を渡す）
+_snd.VOICEVOX_LOCAL_DIR = ""
 
 
 # ---------- 偽の firebase_admin（メモリ上のDB） ----------
@@ -375,12 +375,15 @@ def test_pilot_wav():
             snd.make_sapi_name_wav = real_sapi
 
 
-def test_pilot_wav_voicevox():
-    """名前.wav を作るとき、VOICEVOX が起動していれば VOICEVOX で作る（無ければ Windows の声）。"""
+def test_make_voice_http():
+    """tools/make_voice.py は、この PC で起動している VOICEVOX（HTTP）で作る。アプリは起動している VOICEVOX を使わない。"""
     import http.server
     import json
     import urllib.parse
     from app import sound as snd
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import make_voice
+    assert not hasattr(snd, "voicevox_synth") and not hasattr(snd, "VOICEVOX_URL")
     calls = []
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -409,50 +412,92 @@ def test_pilot_wav_voicevox():
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    dead = snd.VOICEVOX_URL
+    url = make_voice.VOICEVOX_URL
+    try:
+        # 起動していなければ None（すぐ諦める）
+        make_voice.VOICEVOX_URL = "http://127.0.0.1:1"
+        t0 = time.monotonic()
+        assert make_voice.voicevox_synth("TARO") is None and time.monotonic() - t0 < 3
+        # 起動していれば、四国めたん（speaker 2）・速さ 1.2・24kHz モノラルで作る
+        make_voice.VOICEVOX_URL = f"http://127.0.0.1:{server.server_address[1]}"
+        assert make_voice.voicevox_synth("TARO")[:4] == b"RIFF"
+        assert calls[0][0] == "/audio_query" and calls[0][1] == {"text": ["TARO"], "speaker": ["2"]}
+        assert calls[1][0] == "/synthesis" and calls[1][1] == {"speaker": ["2"]}
+        assert calls[1][2]["speedScale"] == 1.2 and calls[1][2]["outputSamplingRate"] == 24000 \
+            and calls[1][2]["outputStereo"] is False and calls[1][2]["kana"] == "TARO"
+    finally:
+        make_voice.VOICEVOX_URL = url
+        server.shutdown()
+
+
+def test_pilot_wav_voicevox_local():
+    """名前.wav は同梱の VOICEVOX CORE（voicevox/）で作る（無ければ Windows の声）。"""
+    from app import sound as snd
+    from app import voicevox_local as vl
+    real_synth, real_dir = vl.synth, snd.VOICEVOX_LOCAL_DIR
+    calls, closed = [], []
+    real_close = vl.close
     try:
         with tempfile.TemporaryDirectory() as d:
-            pilot, voice = os.path.join(d, "pilot"), os.path.join(d, "voice")
+            pilot, voice, local = os.path.join(d, "pilot"), os.path.join(d, "voice"), os.path.join(d, "voicevox")
             os.makedirs(voice)
             open(os.path.join(voice, "entry.wav"), "wb").close()
-            # 起動していなければ作らない（すぐ諦める）
-            t0 = time.monotonic()
-            assert snd.make_voicevox_name_wav("TARO", pilot) is None and time.monotonic() - t0 < 3
-            assert not os.path.exists(os.path.join(pilot, "TARO.wav"))
-            # 起動していれば、四国めたん（speaker 2）・速さ 1.2・24kHz モノラルで作る
-            snd.VOICEVOX_URL = f"http://127.0.0.1:{server.server_address[1]}"
-            assert snd.make_voicevox_name_wav("TARO", pilot) == os.path.join(pilot, "TARO.wav")
+            assert not vl.available(local) and not vl.available("")
+            assert vl.synth(local, "TARO", 2, 1.2) is None                 # voicevox/ が無ければ使わない
+            vl.synth = lambda base, text, speaker, speed: calls.append((base, text, speaker, speed)) or b"RIFF"
+            vl.close = lambda: closed.append(1)
+            # 四国めたん・速さ 1.2
+            assert snd.make_voicevox_name_wav("TARO", pilot, local) == os.path.join(pilot, "TARO.wav")
             with open(os.path.join(pilot, "TARO.wav"), "rb") as f:
                 assert f.read(4) == b"RIFF"
-            assert calls[0][0] == "/audio_query" and calls[0][1] == {"text": ["TARO"], "speaker": ["2"]}
-            assert calls[1][0] == "/synthesis" and calls[1][1] == {"speaker": ["2"]}
-            assert calls[1][2]["speedScale"] == 1.2 and calls[1][2]["outputSamplingRate"] == 24000                 and calls[1][2]["outputStereo"] is False and calls[1][2]["kana"] == "TARO"
-            assert snd.make_voicevox_name_wav("A/B", pilot) is None                 # ファイル名に使えない
-            # SoundPlayer: 名前.wav が無ければ VOICEVOX で作ってからアナウンスする（Windows の声では作らない）
-            cfg = {"enabled": True, "language": "ja", "text": "{name}、エントリー", "pilot_dir": pilot}
+            assert calls == [(local, "TARO", 2, 1.2)]
+            assert snd.make_voicevox_name_wav("JIRO", pilot, "") is None    # 場所が無ければ使わない
+            assert snd.make_voicevox_name_wav("A/B", pilot, local) is None  # ファイル名に使えない
+            # SoundPlayer: VOICEVOX_LOCAL_DIR（exe の隣）を使い、作り終えたら手放す
+            snd.VOICEVOX_LOCAL_DIR = local
+            cfg = {"enabled": True, "language": "ja", "text": "{name}、エントリー", "pilot_dir": pilot,
+                   "wav_dir": voice}
             config = types.SimpleNamespace(data={"speech": cfg}, resolve_path=lambda p: p)
             sp = snd.SoundPlayer.__new__(snd.SoundPlayer)       # 鳴らすスレッドは動かさない
             sp.config, sp._say, sp._gen, sp._wake = config, queue.Queue(), queue.Queue(), threading.Event()
             sp._get_gen_voice = lambda want, language="ja": object()
             sapi = []
-            real_sapi, real_dir = snd.make_sapi_name_wav, snd.VOICE_DIR
+            real_sapi = snd.make_sapi_name_wav
             snd.make_sapi_name_wav = lambda name, pdir, v: sapi.append(name)
-            snd.VOICE_DIR = voice
             try:
                 threading.Thread(target=sp._gen_run, daemon=True).start()
-                sp.announce("F1", "JIRO", "text")
-                assert sp._say.get(timeout=5)[0] ==                     [("file", os.path.join(pilot, "JIRO.wav")), ("file", os.path.join(voice, "entry.wav"))]
-                assert sapi == [] and calls[-1][0] == "/synthesis"
-                # VOICEVOX を閉じた後は、Windows の声で作る
-                snd.VOICEVOX_URL = dead
                 sp.announce("F1", "KEN", "text")
+                assert sp._say.get(timeout=5)[0] == \
+                    [("file", os.path.join(pilot, "KEN.wav")), ("file", os.path.join(voice, "entry.wav"))]
+                assert calls[-1][1] == "KEN" and sapi == []
+                for _ in range(50):
+                    if closed:
+                        break
+                    time.sleep(0.02)
+                assert closed
+                # 同梱の VOICEVOX CORE でも作れなければ Windows の声
+                vl.synth = lambda base, text, speaker, speed: None
+                sp.announce("F1", "NAO", "text")
                 sp._say.get(timeout=5)
-                assert sapi == ["KEN"]
+                assert sapi == ["NAO"]
             finally:
-                snd.make_sapi_name_wav, snd.VOICE_DIR = real_sapi, real_dir
+                snd.make_sapi_name_wav = real_sapi
     finally:
-        snd.VOICEVOX_URL = dead
-        server.shutdown()
+        vl.synth, vl.close, snd.VOICEVOX_LOCAL_DIR = real_synth, real_close, real_dir
+    # 本物: voicevox/ と voicevox_core があれば、24kHz モノラルの wav を作れる（無い PC では飛ばす）
+    local = os.path.join(ROOT, "voicevox")
+    try:
+        import voicevox_core  # noqa: F401
+    except ImportError:
+        return
+    if not vl.available(local):
+        return
+    import io
+    import wave
+    data = vl.synth(local, "タロウ", 2, 1.2)
+    vl.close()
+    with wave.open(io.BytesIO(data)) as w:
+        assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 24000) and w.getnframes() > 2400
 
 
 def test_make_voice():
@@ -478,11 +523,11 @@ def test_make_voice():
         for fn in items:
             os.remove(os.path.join(d, fn))
         texts = []
-        orig = snd.voicevox_synth
+        orig = make_voice.voicevox_synth
         try:
-            snd.voicevox_synth = lambda text: None                       # VOICEVOX が起動していない
+            make_voice.voicevox_synth = lambda text: None                # VOICEVOX が起動していない
             assert make_voice.make_voice(d, log=lambda *a: None) == (0, -1)
-            snd.voicevox_synth = lambda text: texts.append(text) or b"RIFF"
+            make_voice.voicevox_synth = lambda text: texts.append(text) or b"RIFF"
             open(os.path.join(d, "entry.wav"), "wb").close()             # あるものは作らない
             made, failed = make_voice.make_voice(d, log=lambda *a: None)
             assert (made, failed) == (len(items) - 1, 0) and "エントリー" not in texts[1:]
@@ -490,7 +535,7 @@ def test_make_voice():
             assert make_voice.make_voice(d, log=lambda *a: None) == (0, 0)     # 2回目は何もしない
             assert make_voice.make_voice(d, force=True, log=lambda *a: None)[0] == len(items)
         finally:
-            snd.voicevox_synth = orig
+            make_voice.voicevox_synth = orig
 
 
 def test_trim_silence():
@@ -1475,6 +1520,70 @@ def test_first_run_language():
         c.data["speech"]["language"] = "en"
         c.save()
         assert Config(path).load().data["speech"]["language"] == "en"     # config.yaml があればその値（上書きしない）
+    # sound/voice が無くても、同梱の VOICEVOX CORE（voicevox/。起動時に sound/voice を作れる）があれば日本語
+    with tempfile.TemporaryDirectory() as d:
+        for rel in ("voicevox/onnxruntime/lib/voicevox_onnxruntime.dll", "voicevox/models/vvms/0.vvm"):
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+            open(os.path.join(d, rel), "wb").close()
+        os.makedirs(os.path.join(d, "voicevox", "dict", "open_jtalk_dic_utf_8-1.11"))
+        c = Config(os.path.join(d, "config.yaml")).load()
+        assert c.data["speech"]["language"] == "ja" and c.data["display"]["language"] == "ja"
+
+
+def test_voice_gen():
+    """起動時、日本語で voicevox/ があり sound/voice に無い wav があれば、作り終わるまでアプリを始めない。"""
+    import main
+    from app import voice_gen, voicevox_local as vl
+    items = voice_gen.voice_items()
+    assert len(items) == 1348 and ("110.wav", "11.0") in items and ("F1_clear.wav", "F1、クリア") in items
+    from app import sound as snd
+    real_synth, real_avail, real_close, real_dir = vl.synth, vl.available, vl.close, snd.VOICEVOX_LOCAL_DIR
+    texts = []
+    snd.VOICEVOX_LOCAL_DIR = "./voicevox"
+    try:
+        vl.synth = lambda base, text, speaker, speed: texts.append((text, speaker, speed)) or b"RIFF" + b"\0" * 8
+        vl.close = lambda: None
+        with tempfile.TemporaryDirectory() as d:
+            voice = os.path.join(d, "sound", "voice")
+            # make_items: 1個ごとに進み具合を知らせ、stop でやめる。途中でやめても作った wav は残る
+            got, stop = [], threading.Event()
+
+            def progress(done, total):
+                got.append((done, total))
+                if done == 3:
+                    stop.set()
+            assert voice_gen.make_items(voice, "vv", items[:10], progress, stop) == (3, 0)
+            assert got == [(1, 10), (2, 10), (3, 10)] and texts[0] == ("5.0", 2, 1.2)
+            assert len(voice_gen.missing_items(voice)) == len(items) - 3
+            assert not [f for f in os.listdir(voice) if f.endswith(".tmp")]
+
+            c = Config(os.path.join(d, "config.yaml")).load()
+            shown = []
+
+            def show(total, work):
+                shown.append(total)
+                work(lambda done, total: None, threading.Event())
+                return True
+            # 英語・voicevox/ が無ければ作らない
+            c.data["speech"]["language"] = "en"
+            vl.available = lambda base: True
+            assert main.make_missing_voice(c, show) and shown == []
+            c.data["speech"]["language"] = "ja"
+            vl.available = lambda base: False
+            assert main.make_missing_voice(c, show) and shown == []
+            # 日本語で voicevox/ があれば、無い wav を作り終えてから始める
+            vl.available = lambda base: base == c.resolve_path("./voicevox")
+            assert main.make_missing_voice(c, show) and shown == [len(items) - 3]
+            assert voice_gen.missing_items(voice) == []
+            assert main.make_missing_voice(c, show) and shown == [len(items) - 3]     # そろっていれば出さない
+            # ユーザーがやめたら始めない
+            os.remove(os.path.join(voice, "entry.wav"))
+            assert not main.make_missing_voice(c, lambda total, work: False)
+            # 1個目から作れなければ、残りは試さない
+            vl.synth = lambda base, text, speaker, speed: None
+            assert voice_gen.make_items(os.path.join(d, "v2"), "vv", items) == (0, 1)
+    finally:
+        vl.synth, vl.available, vl.close, snd.VOICEVOX_LOCAL_DIR = real_synth, real_avail, real_close, real_dir
 
 
 def test_settings_qr_speech():
