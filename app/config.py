@@ -106,6 +106,9 @@ DEFAULT_CONFIG = {
         "best_text": "ベストラップ更新",     # ベストラップを更新したとき、周回ラップの最後（wav は newbest.wav）
         "voice": "",                       # 声の名前の一部（例: Haruka）。空なら日本語の声
         "language": "en",                  # アナウンスの言語。en / ja（en は wav を使わず音声合成だけ）
+        # パイロット名の読み（名前: 読み）。日本語のアナウンスだけで、名前.wav を作るときと音声合成で名前の代わりに読む。
+        # 設定画面の「Pilot name readings」タブで編集する（変えた名前の名前.wav は作り直す）
+        "readings": {},
         # language: en のときの文と声。上の text などは日本語用
         "en": {
             "text": "{name}, entry",
@@ -237,7 +240,8 @@ class Config:
         names = self.data["receiver"].get("device_names")
         if isinstance(names, str):
             self.data["receiver"]["device_names"] = [names]
-        self.data["speech"].pop("readings", None)     # 廃止した読み方の辞書
+        if not isinstance(self.data["speech"].get("readings"), dict):
+            self.data["speech"]["readings"] = {}
         self.data["speech"].pop("wav_dir", None)      # 廃止した音声パックのフォルダ（sound/voice に固定）
         self.data["laprf"].pop("port", None)           # 廃止した LapRF のポート（5403 に固定）
         self.data["aruco"].pop("ids", None)           # 廃止したマーカーID（0〜3 に固定）

@@ -53,6 +53,19 @@ JA = {
     "d-practice-cam {version} Settings": "d-practice-cam {version} 設定",
     "General": "全般",
     "QR & Announcements": "QR・アナウンス",
+    # ---------- パイロット名の読み ----------
+    "Pilot name readings": "パイロット名の読み",
+    "How to read a pilot name in Japanese announcements (for example CHO! -> ちょー).\n"
+    "The name must be exactly as in the QR code. The name WAV is made again with the new reading.":
+        "日本語のアナウンスでパイロット名をどう読むかを決めます（例: CHO! → ちょー）。\n"
+        "名前は QR コードの名前と同じにしてください。名前の wav は新しい読みで作り直します。",
+    "Pilot name": "パイロット名",
+    "Reading": "読み",
+    "Add / change": "追加・変更",
+    "Delete": "削除",
+    "Test": "試す",
+    "Enter a pilot name and its reading": "パイロット名と読みを入力してください",
+    "* Changes take effect when you press Save": "※ 保存を押すと反映します",
     "Course": "コース",
     "Save": "保存",
     "Language of this window": "この画面の言語",

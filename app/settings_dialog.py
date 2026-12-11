@@ -1,4 +1,4 @@
-"""設定画面（Sキー）。「General」「QR & Announcements」「Course」の3タブ。
+"""設定画面（Sキー）。「General」「QR & Announcements」「Pilot name readings」「Course」の4タブ。
 
 画面の文字は英語で書き、tr() で display.language（英語 / 日本語）にする（訳は app/i18n.py）。
 
@@ -296,7 +296,8 @@ def open_settings(config, track_setting: dict, n_channels: int = 4, preview_anno
     def speech_values() -> dict:
         """画面の値を config.yaml の speech の形にする。上の階層が日本語、en の下が英語。"""
         keep_shown_lang()
-        return {**lang_values["ja"], "language": qvars["language"].get(), "en": dict(lang_values["en"])}
+        return {**lang_values["ja"], "language": qvars["language"].get(), "en": dict(lang_values["en"]),
+                "readings": dict(readings)}
 
     r = 0
     ttk.Label(q, text=tr("Read pilot names from QR codes")).grid(row=r, column=0, sticky="w", pady=2)
@@ -375,6 +376,82 @@ def open_settings(config, track_setting: dict, n_channels: int = 4, preview_anno
     ttk.Label(q, text=tr("* After a QR read (drone restarted), the next pass on that channel is the start. "
                          "A lap sound stops any announcement"),
               foreground="#666").grid(row=r, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+    # ---------- パイロット名の読み ----------
+    # 名前 → 読み。日本語のアナウンスだけで使う（名前.wav を作るときと、日本語の音声合成で名前を読むとき）
+    readings = {str(k): str(v) for k, v in (sp.get("readings") or {}).items() if str(v).strip()}
+    rd = ttk.Frame(nb, padding=10)
+    nb.add(rd, text=tr("Pilot name readings"))
+    ttk.Label(rd, justify="left", foreground="#666", text=tr(
+        "How to read a pilot name in Japanese announcements (for example CHO! -> ちょー).\n"
+        "The name must be exactly as in the QR code. The name WAV is made again with the new reading.")) \
+        .grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 6))
+    tree = ttk.Treeview(rd, columns=("name", "reading"), show="headings", height=10, selectmode="browse")
+    tree.heading("name", text=tr("Pilot name"))
+    tree.heading("reading", text=tr("Reading"))
+    tree.column("name", width=180)
+    tree.column("reading", width=260)
+    tree.grid(row=1, column=0, columnspan=4, sticky="nsew")
+    sb = ttk.Scrollbar(rd, orient="vertical", command=tree.yview)
+    sb.grid(row=1, column=4, sticky="ns")
+    tree.configure(yscrollcommand=sb.set)
+    rd_name, rd_reading = tk.StringVar(), tk.StringVar()
+
+    def refresh_readings(select=None):
+        tree.delete(*tree.get_children())
+        for n in sorted(readings, key=str.lower):
+            tree.insert("", "end", iid=n, values=(n, readings[n]))
+        if select in readings:
+            tree.selection_set(select)
+            tree.see(select)
+
+    def on_pick(_=None):
+        sel = tree.selection()
+        if sel:
+            rd_name.set(sel[0])
+            rd_reading.set(readings.get(sel[0], ""))
+
+    def set_reading():
+        n, v = rd_name.get().strip(), rd_reading.get().strip()
+        if not n or not v:
+            messagebox.showerror(tr("Input error"), tr("Enter a pilot name and its reading"), parent=root_win)
+            return
+        readings[n] = v
+        refresh_readings(n)
+
+    def remove_reading():
+        n = rd_name.get().strip()
+        if n in readings:
+            del readings[n]
+            refresh_readings()
+            rd_name.set("")
+            rd_reading.set("")
+
+    def test_reading():
+        n, v = rd_name.get().strip(), rd_reading.get().strip()
+        if not n or not preview_announce:
+            return
+        import tempfile
+        cfg = speech_values()
+        # 日本語で試す。名前.wav は一時フォルダに作る（保存するまで sound/pilot の wav は変えない）
+        cfg.update(language="ja", readings={**readings, n: v} if v else dict(readings),
+                   pilot_dir=tempfile.mkdtemp(prefix="d-practice-reading-"))
+        preview_announce("F1", n, "text", cfg)
+
+    tree.bind("<<TreeviewSelect>>", on_pick)
+    ttk.Label(rd, text=tr("Pilot name")).grid(row=2, column=0, sticky="w", pady=(8, 2))
+    ttk.Entry(rd, textvariable=rd_name, width=20).grid(row=2, column=1, sticky="w", pady=(8, 2))
+    ttk.Label(rd, text=tr("Reading")).grid(row=2, column=2, sticky="w", padx=(12, 0), pady=(8, 2))
+    ttk.Entry(rd, textvariable=rd_reading, width=28).grid(row=2, column=3, sticky="we", pady=(8, 2))
+    rbf = ttk.Frame(rd)
+    rbf.grid(row=3, column=0, columnspan=4, sticky="w", pady=4)
+    ttk.Button(rbf, text=tr("Add / change"), command=set_reading).pack(side="left", padx=(0, 6))
+    ttk.Button(rbf, text=tr("Delete"), command=remove_reading).pack(side="left", padx=(0, 6))
+    ttk.Button(rbf, text=tr("Test"), command=test_reading,
+               state="normal" if preview_announce else "disabled").pack(side="left", padx=(0, 6))
+    ttk.Label(rd, text=tr("* Changes take effect when you press Save"), foreground="#666") \
+        .grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
+    refresh_readings()
 
     # ---------- コース設定 ----------
     t = ttk.Frame(nb, padding=10)
@@ -512,8 +589,25 @@ def apply_general(config, general: dict) -> dict:
 
 
 def apply_qr_speech(config, qr_speech: dict) -> bool:
-    """設定画面の「QR & Announcements」を config に反映する。QR の設定が変わったら True（受信器を開き直す）。"""
+    """設定画面の「QR & Announcements」と「Pilot name readings」を config に反映する。
+    読みを足した・変えた・消した名前の名前.wav（speech.pilot_dir）は消し、次のアナウンスで新しい読みで作り直す。
+    QR の設定が変わったら True（受信器を開き直す）。"""
+    import os
+    from .sound import name_ok
     qr_changed = config.qr != {**config.qr, **qr_speech["qr"]}
     config.qr.update(qr_speech["qr"])
-    config.data.setdefault("speech", {}).update(qr_speech["speech"])
+    sp = config.data.setdefault("speech", {})
+    old = dict(sp.get("readings") or {})
+    sp.update(qr_speech["speech"])
+    new = sp.get("readings") or {}
+    pilot_dir = config.resolve_path(sp["pilot_dir"]) if sp.get("pilot_dir") else ""
+    for name in set(old) | set(new):
+        if old.get(name) != new.get(name) and pilot_dir and name_ok(name):
+            path = os.path.join(pilot_dir, f"{name}.wav")
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                continue            # 使用中など。古い読みのまま鳴る
     return qr_changed

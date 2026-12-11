@@ -63,6 +63,7 @@ speech:
   best_text: 'ベストラップ更新'      # ベストラップを更新したとき、周回ラップの最後（wav は newbest.wav）
   voice: ''
   language: en                    # アナウンスの言語。en / ja（en は wav を使わず音声合成だけ）
+  readings: {}                    # パイロット名の読み（日本語だけ）。例: {'CHO!': ちょー}。設定画面の「パイロット名の読み」タブで編集
   en:                             # language: en のときの文と声。上の text などは日本語用
     text: '{name}, entry'
     start_text: '{name}, start'

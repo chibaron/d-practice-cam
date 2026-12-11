@@ -7,6 +7,8 @@ speech.pilot_dir（sound/pilot。Git の管理外）に置く。パイロット�
 （日本語版の voicevox/。app/voicevox_local.py。sound/voice と同じ四国めたん）で、無ければ Windows の音声合成（SAPI）の
 声で作る。この PC で起動している VOICEVOX は使わない（tools/make_voice.py だけが使う）。
 一度作った wav は作り直さない（VOICEVOX の声にしたいときは、その wav を消すか上書きする）。どちらも作れなければ文を読み上げる。
+パイロット名の読み（speech.readings。名前 → 読み。設定画面の「Pilot name readings」タブ）は日本語だけで使い、
+名前.wav を作るときと、日本語の音声合成で名前を読むときに、名前の代わりに読ませる。
 アナウンス中に lap 音・errorlap 音が来たら、アナウンスを止めて音を先に鳴らす。
 """
 from __future__ import annotations
@@ -84,12 +86,19 @@ def trim_silence(path: str, keep=SAPI_TRIM) -> None:
         w.writeframes(x.tobytes())
 
 
-def make_voicevox_name_wav(name: str, pilot_dir: str, local_dir: str) -> str | None:
-    """同梱の VOICEVOX CORE（local_dir。voicevox/）で pilot_dir に「名前.wav」を作る。作れなければ None。"""
+def reading(speech_cfg: dict, name: str) -> str:
+    """名前の読み（speech.readings に無ければ名前そのまま）。英語は effective_speech で readings を空にする。"""
+    r = (speech_cfg.get("readings") or {}).get(name)
+    return str(r).strip() if r and str(r).strip() else name
+
+
+def make_voicevox_name_wav(name: str, pilot_dir: str, local_dir: str, text: str | None = None) -> str | None:
+    """同梱の VOICEVOX CORE（local_dir。voicevox/）で pilot_dir に「名前.wav」を作る。text は読ませる文
+    （名前の読み。None なら名前）。作れなければ None。"""
     if not pilot_dir or not local_dir or not name_ok(name):
         return None
     from app import voicevox_local
-    data = voicevox_local.synth(local_dir, name, VOICEVOX_SPEAKER, VOICEVOX_SPEED)
+    data = voicevox_local.synth(local_dir, text or name, VOICEVOX_SPEAKER, VOICEVOX_SPEED)
     if not data:
         return None
     path = os.path.join(pilot_dir, f"{name}.wav")
@@ -106,8 +115,9 @@ def make_voicevox_name_wav(name: str, pilot_dir: str, local_dir: str) -> str | N
     return path
 
 
-def make_sapi_name_wav(name: str, pilot_dir: str, voice) -> str | None:
+def make_sapi_name_wav(name: str, pilot_dir: str, voice, text: str | None = None) -> str | None:
     """Windows の音声合成（SAPI。voice はこのスレッドで作った SpVoice）で pilot_dir に「名前.wav」を作る。
+    text は読ませる文（名前の読み。None なら名前）。
     形式は sound/voice の wav と同じ 16bit モノラル 24kHz（つないで1回で鳴らせるように）。作れなければ None。"""
     if not pilot_dir or not name_ok(name) or not voice:
         return None
@@ -123,7 +133,7 @@ def make_sapi_name_wav(name: str, pilot_dir: str, voice) -> str | None:
         stream.Open(tmp, SSFM_CREATE_FOR_WRITE, False)
         try:
             voice.AudioOutputStream = stream
-            voice.Speak(name, 0)
+            voice.Speak(text or name, 0)
         finally:
             stream.Close()
         trim_silence(tmp)
@@ -147,7 +157,7 @@ def effective_speech(cfg: dict) -> dict:
     if cfg.get("language") != "en":
         return cfg
     return {**cfg, **DEFAULT_TEXT_EN, "voice": "", **(cfg.get("en") or {}),
-            "wav_dir": "", "pilot_dir": ""}
+            "wav_dir": "", "pilot_dir": "", "readings": {}}     # 読みは日本語だけ
 
 
 def lap_tenths(lap: float) -> int:
@@ -159,8 +169,10 @@ def speech_text(speech_cfg: dict, band: str, name: str, key: str = "text", lap: 
                 lap_count: int | None = None, total: float | None = None) -> str:
     """音声合成で読み上げる文。key は "text"（QR を読んだとき）、"start_text"（起点の通過）、
     "lap_text"（周回ラップ。{time} は 0.1 秒単位のタイム）、"total_text"（周回数 {lap} とトータル {total} 秒）、
-    "clear_text"（通過が無くリセットしたとき）、"best_text"（ベストラップ更新。周回ラップの最後）。"""
+    "clear_text"（通過が無くリセットしたとき）、"best_text"（ベストラップ更新。周回ラップの最後）。
+    {name} には名前の読み（speech.readings。日本語だけ）を入れる。"""
     template = str(speech_cfg.get(key, DEFAULT_TEXT[key]))
+    name = reading(speech_cfg, name)
     time_s = f"{lap_tenths(lap) / 10:.1f}" if lap is not None else ""
     try:
         return template.format(name=name, band=band, time=time_s, lap=lap_count if lap_count is not None else "",
@@ -313,10 +325,11 @@ class SoundPlayer:
             cfg, band, name, key, wav_dir, pilot_dir = item[:6]
             try:
                 local = self.config.resolve_path(VOICEVOX_LOCAL_DIR) if VOICEVOX_LOCAL_DIR else ""
-                if not name_wav(name, pilot_dir, wav_dir) and not make_voicevox_name_wav(name, pilot_dir, local):
+                text = reading(cfg, name)       # 読みがあれば、名前の代わりに読ませる
+                if not name_wav(name, pilot_dir, wav_dir) and not make_voicevox_name_wav(name, pilot_dir, local, text):
                     make_sapi_name_wav(name, pilot_dir,
                                        self._get_gen_voice(str(cfg.get("voice", "") or ""),
-                                                           str(cfg.get("language", "ja"))))
+                                                           str(cfg.get("language", "ja"))), text)
             except Exception as e:
                 log.warning("Cannot create the name wav: %s", e)
             self._enqueue(*item)

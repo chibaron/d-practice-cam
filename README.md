@@ -153,7 +153,7 @@ This is for Japanese announcements only (English announcements do not use wav fi
 - Making one name takes 1 to 3 seconds. The announcement for that name waits; timing and lap sounds do not stop.
 - If the `voicevox\` folder is missing (deleted), the wav is made in the Windows speech voice.
 - A wav is made only once. To change a name made in the Windows voice to the VOICEVOX voice, delete that wav in `sound\pilot\`. It is made again at the next announcement.
-- If the name is read wrongly, make the wav yourself as follows.
+- If the name is read wrongly, set its reading on the Pilot name readings tab of the settings (see below). You can also make the wav yourself as follows.
 
 **Making the wav yourself:**
 
@@ -214,6 +214,16 @@ The settings dialog can be shown in English or Japanese (`Language of this windo
 | `QR read` / `Start pass` / `Lap` / `Lap count and total` / `New best lap` / `Clear` | | Text read by speech synthesis. `{name}` pilot name, `{band}` band, `{time}` lap time, `{lap}` lap count, `{total}` total seconds |
 | `Speech voice` | Empty | Part of the speech voice name (empty = a voice for the language) |
 | `Test name and time (sec)` | | Name and time used by the `Test ...` buttons |
+
+### Pilot name readings
+
+![Pilot name readings tab of the settings](docs/images/settings-readings.png)
+
+Sets how a pilot name is read in Japanese announcements (for example `CHO!` -> `ちょー`). English announcements do not use it.
+
+- Type the name exactly as in the QR code (including upper and lower case).
+- `Add / change` adds or changes a row. Select a row and press `Delete` to remove it. `Test` plays "name, entry" with that reading.
+- When you press `Save`, the app deletes `sound\pilot\<name>.wav` of each name whose reading changed, and makes it again with the new reading at the next announcement (a wav you made yourself is deleted too).
 
 ### Course
 

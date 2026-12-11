@@ -335,7 +335,7 @@ def test_pilot_wav():
 
         made = []
 
-        def fake_sapi(name, pdir, voice_obj):
+        def fake_sapi(name, pdir, voice_obj, text=None):
             made.append(name)
             path = os.path.join(pdir, f"{name}.wav")
             open(path, "wb").close()
@@ -368,11 +368,62 @@ def test_pilot_wav():
             assert "SABU" not in made
             # Windows の声でも作れなければ、文を音声合成で読む
             config.data["speech"]["wav_dir"] = voice
-            snd.make_sapi_name_wav = lambda name, pdir, voice_obj: None
+            snd.make_sapi_name_wav = lambda name, pdir, voice_obj, text=None: None
             sp.announce("F1", "NAO", "text")
             assert sp._say.get(timeout=5)[0] == [("tts", "NAO、エントリー")]
         finally:
             snd.make_sapi_name_wav = real_sapi
+
+
+def test_pilot_readings():
+    """パイロット名の読み（speech.readings）は日本語だけ。名前.wav を作るときと音声合成で名前の代わりに読む。
+    設定画面で読みを変えた名前の名前.wav は消し、次のアナウンスで作り直す。"""
+    from app import sound as snd
+    from app.settings_dialog import apply_qr_speech
+    cfg = {"language": "ja", "text": "{name}、エントリー", "lap_text": "{name}、{time}",
+           "readings": {"CHO!": "ちょー", "X": " "}}
+    assert snd.reading(cfg, "CHO!") == "ちょー" and snd.reading(cfg, "TARO") == "TARO"
+    assert snd.reading(cfg, "X") == "X"                                     # 空の読みは名前のまま
+    assert announce_parts(cfg, "F1", "CHO!", "text", "") == [("tts", "ちょー、エントリー")]
+    assert announce_parts(cfg, "F1", "CHO!", "lap_text", "", 11.06) == [("tts", "ちょー、11.0")]
+    en = snd.effective_speech({**cfg, "language": "en"})                     # 英語は読みを使わない
+    assert announce_parts(en, "F1", "CHO!", "text", "") == [("tts", "CHO!, entry")]
+    with tempfile.TemporaryDirectory() as d:
+        voice, pilot = os.path.join(d, "voice"), os.path.join(d, "pilot")
+        os.makedirs(voice)
+        open(os.path.join(voice, "entry.wav"), "wb").close()
+        # 名前.wav を作るとき、読みを読ませる（ファイル名は名前のまま）
+        made = []
+        config = types.SimpleNamespace(data={"speech": {**cfg, "wav_dir": voice, "pilot_dir": pilot}},
+                                       resolve_path=lambda p: p)
+        sp = snd.SoundPlayer.__new__(snd.SoundPlayer)
+        sp.config, sp._say, sp._gen, sp._wake = config, queue.Queue(), queue.Queue(), threading.Event()
+        sp._get_gen_voice = lambda want, language="ja": object()
+
+        def fake_sapi(name, pdir, v, text=None):
+            made.append((name, text))
+            os.makedirs(pdir, exist_ok=True)
+            open(os.path.join(pdir, f"{name}.wav"), "wb").close()
+            return os.path.join(pdir, f"{name}.wav")
+        real_sapi, snd.make_sapi_name_wav = snd.make_sapi_name_wav, fake_sapi
+        try:
+            threading.Thread(target=sp._gen_run, daemon=True).start()
+            sp.announce("F1", "CHO!", "text")
+            assert sp._say.get(timeout=5)[0][0] == ("file", os.path.join(pilot, "CHO!.wav"))
+            assert made == [("CHO!", "ちょー")]
+        finally:
+            snd.make_sapi_name_wav = real_sapi
+        # 設定画面: 読みを足した・変えた・消した名前の名前.wav は消す。変えていない名前は残す
+        c = Config(os.path.join(d, "config.yaml")).load()
+        c.data["speech"]["pilot_dir"] = pilot
+        c.data["speech"]["readings"] = {"CHO!": "ちょー", "GORI": "ごり"}
+        for n in ("CHO!", "GORI", "KEN", "TARO"):
+            open(os.path.join(pilot, f"{n}.wav"), "wb").close()
+        apply_qr_speech(c, {"qr": dict(c.qr), "speech": {"readings": {"CHO!": "ちょう", "KEN": "けん"}}})
+        assert sorted(os.listdir(pilot)) == ["TARO.wav"]
+        assert c.data["speech"]["readings"] == {"CHO!": "ちょう", "KEN": "けん"}
+        c.save()
+        assert Config(c.path).load().data["speech"]["readings"] == {"CHO!": "ちょう", "KEN": "けん"}
 
 
 def test_make_voice_http():
@@ -463,7 +514,7 @@ def test_pilot_wav_voicevox_local():
             sp._get_gen_voice = lambda want, language="ja": object()
             sapi = []
             real_sapi = snd.make_sapi_name_wav
-            snd.make_sapi_name_wav = lambda name, pdir, v: sapi.append(name)
+            snd.make_sapi_name_wav = lambda name, pdir, v, text=None: sapi.append(name)
             try:
                 threading.Thread(target=sp._gen_run, daemon=True).start()
                 sp.announce("F1", "KEN", "text")
@@ -1594,12 +1645,12 @@ def test_settings_qr_speech():
         assert not apply_qr_speech(c, {"qr": dict(c.qr), "speech": sp})        # QR は変わらない
         assert c.data["speech"]["text"] == "{name}"
         assert apply_qr_speech(c, {"qr": {**c.qr, "interval_ms": 300}, "speech": sp})
-        c.data["speech"]["readings"] = {"A": "えー"}      # 廃止した読み方の辞書は読み込み時に消す
+        c.data["speech"]["readings"] = {"A": "えー"}      # パイロット名の読みは残す
         c.data["speech"]["wav_dir"] = "./wav"             # 音声パックのフォルダは sound/voice に固定（読み込み時に消す）
         c.save()
         c2 = Config(c.path).load()
         assert c2.qr["interval_ms"] == 300 and c2.data["speech"]["text"] == "{name}"
-        assert "readings" not in c2.data["speech"] and "wav_dir" not in c2.data["speech"]
+        assert c2.data["speech"]["readings"] == {"A": "えー"} and "wav_dir" not in c2.data["speech"]
 
 
 def test_config_bar_to_fgm():
