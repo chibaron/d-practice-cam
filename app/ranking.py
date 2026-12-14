@@ -21,7 +21,7 @@ import collections
 import cv2
 import numpy as np
 
-from .ui import ascii_text, theme
+from .ui import _text, _text_size, theme
 
 
 WIN_W, WIN_H = 460, 900     # 3つの表を縦に並べるので縦長
@@ -87,17 +87,17 @@ def compute(laps_by_rx: dict, endurance_sec: float = ENDURANCE_SEC):
 
 # ---------- 描画 ----------
 def _put(img, s, x, y, color, thick=1, right=False):
-    """x は左端（right なら右端）。"""
+    """x は左端（right なら右端）。日本語のパイロット名は日本語フォントで描く（ui._text）。"""
     if right:
-        x -= cv2.getTextSize(s, FONT, SCALE, thick)[0][0]
-    cv2.putText(img, s, (x, y), FONT, SCALE, color, thick, cv2.LINE_AA)
+        x -= _text_size(s, SCALE, thick)[0]
+    _text(img, s, (x, y), SCALE, color, thick, outline=False)
 
 
 def _fit(s: str, width: int) -> str:
     """幅に収まらなければ末尾を .. にして切る。"""
-    if cv2.getTextSize(s, FONT, SCALE, 1)[0][0] <= width:
+    if _text_size(s, SCALE, 1)[0] <= width:
         return s
-    while s and cv2.getTextSize(s + "..", FONT, SCALE, 1)[0][0] > width:
+    while s and _text_size(s + "..", SCALE, 1)[0] > width:
         s = s[:-1]
     return s + ".."
 
@@ -137,7 +137,7 @@ def _time_table(img, width, y_top, y_end, title, head, rows, title_color=None):
     """パイロットと秒数の順位表（ベストラップ、3周連続）。"""
     pw = width - 46 - 110                      # パイロット名に使える幅
     _table(img, width, y_top, y_end, title, [("#", 30, True), ("Pilot", 46, False), (head, width - 14, True)],
-           [[str(i + 1), _fit(ascii_text(p), pw), f"{t:.2f}"] for i, (p, t) in enumerate(rows)], title_color)
+           [[str(i + 1), _fit(p, pw), f"{t:.2f}"] for i, (p, t) in enumerate(rows)], title_color)
 
 
 def render_ranking(best, consecutive, endurance, endurance_sec: float = ENDURANCE_SEC,
@@ -153,7 +153,7 @@ def render_ranking(best, consecutive, endurance, endurance_sec: float = ENDURANC
     pw = width - 46 - 140
     _table(img, width, y2, height, f"MOST LAPS IN {endurance_sec:g}s",
            [("#", 30, True), ("Pilot", 46, False), ("Laps/Time", width - 14, True)],
-           [[str(i + 1), _fit(ascii_text(p), pw), laps_time_str(n, t)] for i, (p, n, t) in enumerate(endurance)],
+           [[str(i + 1), _fit(p, pw), laps_time_str(n, t)] for i, (p, n, t) in enumerate(endurance)],
            theme().mark90)
     for y in (y1, y2):
         cv2.line(img, (0, y), (width, y), theme().line, 2)

@@ -1474,11 +1474,37 @@ def test_lap_list():
     same = [("TARO", 9.0, 2, 19.0, 20.0), ("TARO", 9.0, 1, 10.0, 11.0), ("TARO", 999, 0, 0.0, 1.0)]
     assert [l[3] for l in ui.lap_list_lines(same, {"TARO": 11.0})] == [t.text, t.good, t.sub]
     assert [l[3] for l in ui.lap_list_lines(same, {"TARO": 5.0})] == [t.text, t.text, t.sub]
-    assert ui.lap_list_lines([("野比", 9.0, 1, 9.0, 1.0)])[0][0] == "??"    # 日本語は描けないので ?
+    assert ui.lap_list_lines([("野比", 9.0, 1, 9.0, 1.0)])[0][0] == "野比"    # 日本語の名前はそのまま（日本語フォントで描く）
     assert ui.session_str(5, 77.25) == "[05] 1:17.25" and ui.session_str(12, 59.999) == "[12] 1:00.00"
     canvas = np.zeros((ui.CANVAS_H, ui.CANVAS_W, 3), np.uint8)
     ui.draw_lap_list(canvas, ui.list_rects(4)[0], entries * 20)            # 入りきらない分は出さない
     assert canvas.any()
+
+
+def test_japanese_text():
+    """日本語のパイロット名は日本語フォント（Windows のメイリオなど）で描く。フォントが無ければ ? にする。"""
+    from app import ui
+    canvas = np.zeros((80, 300, 3), np.uint8)
+    if ui._ja_font_paths():
+        w, _ = ui._text_size("たろう", 0.65, 2)
+        assert w > ui._text_size("??", 0.65, 2)[0]
+        ui._text(canvas, "たろう", (10, 50), 0.65, ui.YELLOW, 2)
+        ys, xs = np.nonzero(canvas[..., 1])
+        assert len(xs) > 50 and 10 <= xs.min() and xs.max() <= 10 + w + 4 and ys.max() <= 50 + 12
+        canvas[:] = 0
+        ui._text(canvas, "F1:なべFPV", (5, 50), 1.0, ui.WHITE, 3, outline=True)
+        assert canvas.any()
+        ui._text(canvas, "たろう", (290, 79), 0.65, ui.WHITE, 2)      # 端からはみ出しても落ちない
+        ui._text(canvas, "たろう", (-500, -500), 0.65, ui.WHITE, 2)
+    real = ui._ja_font_paths
+    try:
+        ui._ja_font_paths = lambda: None          # 日本語フォントが無い PC
+        ui._ja_glyphs.cache_clear()
+        assert ui._text_size("野比", 0.65, 2) == ui._text_size("??", 0.65, 2)
+        ui._text(canvas, "野比", (10, 50), 0.65, ui.WHITE, 2)
+    finally:
+        ui._ja_font_paths = real
+        ui._ja_glyphs.cache_clear()
 
 
 def test_lap_scrollbar():

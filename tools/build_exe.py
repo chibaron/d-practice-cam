@@ -75,7 +75,7 @@ DEBUG_BAT = (
 
 # exe に入るパッケージの起点（requirements.txt）。ここから依存をたどってライセンスを集める
 TOP_PACKAGES = ["opencv-contrib-python", "numpy", "PyYAML", "firebase-admin", "cv2-enumerate-cameras", "comtypes",
-                "fpv-gate-marker", "voicevox_core"]
+                "Pillow", "fpv-gate-marker", "voicevox_core"]
 FIREBASE_PACKAGE = "firebase-admin"     # Firebase なしの exe には入れない（ライセンス文も入れない）
 # 依存はたどらずに入れるもの（PyInstaller の起動部分が exe に入る。PyInstaller の依存は exe に入らない）
 EXTRA_PACKAGES = ["pyinstaller"]

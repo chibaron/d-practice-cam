@@ -4,9 +4,13 @@
 画面はウィンドウの大きさで描く。上の帯と映像の段は 1280×720 の配置（CANVAS_W/H）で描いて拡大縮小し、
 その下のタイムの一覧は文字の大きさを固定して、ウィンドウの高さに入るだけの行を並べる（set_view）。
 映像に重ねる文字（バンド名・FPS・タイマー）は黒い縁取りで描くので、どちらの配色でも同じ色。
+cv2.putText は日本語を描けないので、英数字以外を含む文字（日本語のパイロット名など）は Windows の日本語フォント
+（メイリオなど。JA_FONTS）で Pillow を使って描く（_JaText。描いた形は覚えておいて使い回す）。フォントが無ければ ? にする。
 """
 from __future__ import annotations
 
+import functools
+import os
 import time
 from dataclasses import dataclass
 
@@ -72,9 +76,62 @@ def theme() -> Theme:
     return _theme
 
 
+# 日本語を描くフォント（Windows に入っているもの。上から探す）。(ふつう, 太字)。アプリには入れない
+_FONT_DIR = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+JA_FONTS = (("meiryo.ttc", "meiryob.ttc"), ("YuGothM.ttc", "YuGothB.ttc"), ("BIZ-UDGothicR.ttc", "BIZ-UDGothicB.ttc"),
+            ("msgothic.ttc", "msgothic.ttc"))
+JA_SIZE = 1.0           # 日本語フォントの英大文字の高さを、putText の英大文字の高さの何倍にするか
+
+
+@functools.lru_cache(maxsize=1)
+def _ja_font_paths():
+    """使える日本語フォント (ふつう, 太字) のパス。無ければ None（そのときは ? で描く）。"""
+    for regular, bold in JA_FONTS:
+        r, b = os.path.join(_FONT_DIR, regular), os.path.join(_FONT_DIR, bold)
+        if os.path.isfile(r):
+            return r, (b if os.path.isfile(b) else r)
+    return None
+
+
+@functools.lru_cache(maxsize=512)
+def _ja_glyphs(s: str, scale: float, bold: bool):
+    """日本語を含む文字 s の形（0〜255 のマスク）と、マスクの中のベースラインの高さ。使えなければ None。"""
+    paths = _ja_font_paths()
+    if not paths:
+        return None
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        # putText が実際に描く "H" の高さ（getTextSize の高さより低い）に、フォントの "H" の高さを合わせる
+        m = np.zeros((int(60 * scale) + 20, int(60 * scale) + 20), np.uint8)
+        cv2.putText(m, "H", (5, m.shape[0] - 10), FONT, scale, 255, 1, cv2.LINE_AA)
+        ys = np.where(m.max(axis=1) > 96)[0]
+        cap = (ys.max() - ys.min() + 1) if len(ys) else cv2.getTextSize("H", FONT, scale, 1)[0][1] * 0.75
+        path = paths[1] if bold else paths[0]
+        unit = ImageFont.truetype(path, 100).getbbox("H", anchor="ls")
+        font = ImageFont.truetype(path, max(8, int(round(cap * JA_SIZE * 100 / max(1, -unit[1])))))
+        l, t, r, b = font.getbbox(s, anchor="ls")
+        w, h = max(1, r - min(l, 0)), max(1, b - t)
+        im = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(im).text((-min(l, 0), -t), s, fill=255, font=font, anchor="ls")
+        return np.array(im), -t
+    except Exception:           # Pillow が無い・フォントが壊れているなど
+        return None
+
+
+def _needs_ja(s: str) -> bool:
+    return not s.isascii()
+
+
 def _text(img, s, org, scale, color, thick=2, outline=True, outline_px=2):
     """outline なら文字の周りを outline_px 画素の黒で縁取る（映像の上でも読めるように）。
-    OpenCV 5 の putText は thickness を上げても線が太くならないので、文字の形を膨らませて黒く塗る。"""
+    OpenCV 5 の putText は thickness を上げても線が太くならないので、文字の形を膨らませて黒く塗る。
+    日本語を含む文字は日本語フォントで描く（フォントが無ければ英数字以外を ? にする）。"""
+    if _needs_ja(s):
+        g = _ja_glyphs(s, round(scale, 3), thick >= 2)
+        if g is not None:
+            _paste_glyphs(img, g, org, color, outline_px if outline else 0)
+            return
+        s = ascii_text(s)
     if outline and outline_px > 0:
         (tw, th), base = cv2.getTextSize(s, FONT, scale, thick)
         r = int(outline_px)
@@ -88,7 +145,33 @@ def _text(img, s, org, scale, color, thick=2, outline=True, outline_px=2):
     cv2.putText(img, s, org, FONT, scale, color, thick, cv2.LINE_AA)
 
 
+def _paste_glyphs(img, glyphs, org, color, outline_px=0):
+    """_ja_glyphs の形を、ベースラインが org の高さになるように color で塗る（outline_px なら黒で縁取る）。"""
+    mask, base = glyphs
+    r = int(outline_px)
+    if r:
+        mask = cv2.copyMakeBorder(mask, r, r, r, r, cv2.BORDER_CONSTANT, value=0)
+        base += r
+    x0, y0 = org[0] - r, org[1] - base
+    h, w = mask.shape
+    ix0, iy0, ix1, iy1 = max(0, x0), max(0, y0), min(img.shape[1], x0 + w), min(img.shape[0], y0 + h)
+    if ix1 <= ix0 or iy1 <= iy0:
+        return
+    m = mask[iy0 - y0:iy1 - y0, ix0 - x0:ix1 - x0]
+    roi = img[iy0:iy1, ix0:ix1]
+    if r:
+        edge = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+        roi[edge > 96] = BLACK
+    a = (m.astype(np.float32) / 255.0)[..., None]
+    roi[:] = (roi * (1 - a) + np.array(color, np.float32) * a).astype(np.uint8)
+
+
 def _text_size(s, scale, thick=2):
+    if _needs_ja(s):
+        g = _ja_glyphs(s, round(scale, 3), thick >= 2)
+        if g is not None:
+            return g[0].shape[1], g[1]
+        s = ascii_text(s)
     (w, h), _ = cv2.getTextSize(s, FONT, scale, thick)
     return w, h
 
@@ -222,10 +305,10 @@ def lap_list_lines(entries, best_walls=None, marks=None) -> list:
         if lap >= 999:
             lines.append((start_label(wall), "", "", t.sub, False, False, False))
         elif void:
-            lines.append((ascii_text(pilot), f"{lap:.2f}", session_str(count, total), t.sub, True, False, False))
+            lines.append((pilot, f"{lap:.2f}", session_str(count, total), t.sub, True, False, False))
         else:
             is_best = wall is not None and best_walls.get(pilot) == wall
-            lines.append((ascii_text(pilot), f"{lap:.2f}", session_str(count, total),
+            lines.append((pilot, f"{lap:.2f}", session_str(count, total),
                           t.good if is_best else t.text, False, wall in in3, wall in in90))
     return lines
 
@@ -332,7 +415,7 @@ def format_elapsed(sec) -> str:
 
 
 def ascii_text(s: str) -> str:
-    """cv2.putText は日本語を描けないので、英数字以外は ? にする。"""
+    """cv2.putText は日本語を描けないので、英数字以外は ? にする（日本語フォントが無い PC で使う）。"""
     return s.encode("ascii", "replace").decode("ascii")
 
 
@@ -364,7 +447,7 @@ def draw_tile(canvas, rect, band, frame, detection, no_signal, last_pass, measur
 
     scale = max(0.8, min(w / 640, h / 480) * 1.4)
     # バンド名。QR でパイロット名を読んでいれば "F1:TARO"（ラップはこの名前で送る）
-    label = f"{band}:{ascii_text(pilot)}" if pilot else band
+    label = f"{band}:{pilot}" if pilot else band
     ls = scale * 1.1
     while _text_size(label, ls, 3)[0] > w - 160 and ls > 0.5:   # 右上の FPS と重ならないよう縮める
         ls *= 0.9
