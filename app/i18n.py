@@ -56,9 +56,11 @@ JA = {
     # ---------- パイロット名の読み ----------
     "Pilot name readings": "パイロット名の読み",
     "How to read a pilot name in Japanese announcements (for example CHO! -> ちょー).\n"
-    "The name must be exactly as in the QR code. The name WAV is made again with the new reading.":
+    "The name must be exactly as in the QR code. The name WAV is made again with the new reading.\n"
+    "Names that already have a WAV in sound\\pilot are listed too. Select one to set its reading.":
         "日本語のアナウンスでパイロット名をどう読むかを決めます（例: CHO! → ちょー）。\n"
-        "名前は QR コードの名前と同じにしてください。名前の wav は新しい読みで作り直します。",
+        "名前は QR コードの名前と同じにしてください。名前の wav は新しい読みで作り直します。\n"
+        "sound\\pilot に wav がある名前も表に出ます。選んで読みを付けられます。",
     "Pilot name": "パイロット名",
     "Reading": "読み",
     "Add / change": "追加・変更",

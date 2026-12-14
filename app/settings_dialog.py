@@ -380,11 +380,14 @@ def open_settings(config, track_setting: dict, n_channels: int = 4, preview_anno
     # ---------- パイロット名の読み ----------
     # 名前 → 読み。日本語のアナウンスだけで使う（名前.wav を作るときと、日本語の音声合成で名前を読むとき）
     readings = {str(k): str(v) for k, v in (sp.get("readings") or {}).items() if str(v).strip()}
+    # sound/pilot にある名前.wav の名前も表に出す（読みが無ければ空欄。選んで読みを付けられる）
+    wav_names = pilot_wav_names(config.resolve_path(sp["pilot_dir"]) if sp.get("pilot_dir") else "")
     rd = ttk.Frame(nb, padding=10)
     nb.add(rd, text=tr("Pilot name readings"))
     ttk.Label(rd, justify="left", foreground="#666", text=tr(
         "How to read a pilot name in Japanese announcements (for example CHO! -> ちょー).\n"
-        "The name must be exactly as in the QR code. The name WAV is made again with the new reading.")) \
+        "The name must be exactly as in the QR code. The name WAV is made again with the new reading.\n"
+        "Names that already have a WAV in sound\\pilot are listed too. Select one to set its reading.")) \
         .grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 6))
     tree = ttk.Treeview(rd, columns=("name", "reading"), show="headings", height=10, selectmode="browse")
     tree.heading("name", text=tr("Pilot name"))
@@ -399,9 +402,9 @@ def open_settings(config, track_setting: dict, n_channels: int = 4, preview_anno
 
     def refresh_readings(select=None):
         tree.delete(*tree.get_children())
-        for n in sorted(readings, key=str.lower):
-            tree.insert("", "end", iid=n, values=(n, readings[n]))
-        if select in readings:
+        for n in sorted(set(readings) | set(wav_names), key=str.lower):
+            tree.insert("", "end", iid=n, values=(n, readings.get(n, "")))
+        if select in readings or select in wav_names:
             tree.selection_set(select)
             tree.see(select)
 
@@ -423,8 +426,7 @@ def open_settings(config, track_setting: dict, n_channels: int = 4, preview_anno
         n = rd_name.get().strip()
         if n in readings:
             del readings[n]
-            refresh_readings()
-            rd_name.set("")
+            refresh_readings(n)
             rd_reading.set("")
 
     def test_reading():
@@ -586,6 +588,15 @@ def apply_general(config, general: dict) -> dict:
             ar[k] = general[k]
             changed["aruco"] = True
     return changed
+
+
+def pilot_wav_names(pilot_dir: str) -> list:
+    """pilot_dir にある名前.wav の名前（読みの表に出す）。作りかけの .tmp.wav は除く。"""
+    import os
+    if not pilot_dir or not os.path.isdir(pilot_dir):
+        return []
+    return sorted((fn[:-4] for fn in os.listdir(pilot_dir)
+                   if fn.lower().endswith(".wav") and not fn.lower().endswith(".tmp.wav")), key=str.lower)
 
 
 def apply_qr_speech(config, qr_speech: dict) -> bool:

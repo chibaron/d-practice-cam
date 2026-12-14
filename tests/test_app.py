@@ -424,6 +424,12 @@ def test_pilot_readings():
         assert c.data["speech"]["readings"] == {"CHO!": "ちょう", "KEN": "けん"}
         c.save()
         assert Config(c.path).load().data["speech"]["readings"] == {"CHO!": "ちょう", "KEN": "けん"}
+        # 読みの表には、sound/pilot にある名前.wav の名前も出す（作りかけの .tmp.wav は除く）
+        from app.settings_dialog import pilot_wav_names
+        open(os.path.join(pilot, "Yu@FPV.wav"), "wb").close()
+        open(os.path.join(pilot, "JIRO.tmp.wav"), "wb").close()
+        assert pilot_wav_names(pilot) == ["TARO", "Yu@FPV"]
+        assert pilot_wav_names(os.path.join(d, "none")) == [] and pilot_wav_names("") == []
 
 
 def test_make_voice_http():

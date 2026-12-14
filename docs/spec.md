@@ -283,7 +283,7 @@ General タブで画面の言語、ch1〜4のバンド、受信器のデバイ�
 
 **QR & Announcements タブ**: QRでパイロット名を読むか、QRを探す間隔（50ms以上）、アナウンスするか、周回数とトータルをアナウンスするか（`!trackSetting` の `totalLapAnnounce`。値はコース設定と同じく `track_setting`・`!trackSetting` に保存する）、アナウンスの言語（ラジオボタンで Japanese / English）、音声wavのフォルダ（Browse で選べる。日本語だけで使う）、音声合成で読むときのQRを読んだときの文・起点の通過の文・周回ラップの文・周回数とトータルの文・クリアの文（`{name}` `{band}` `{time}` `{lap}` `{total}` だけ使える）、音声合成の声（インストール済みの声から選択、空ならその言語の声）を編集する。文と声は選んでいる言語の分を出し、言語を切り替えると入れ替わる（入力中の値も両方の言語で保持して保存する）。
 `Test QR` `Test start` `Test lap` `Test clear` で、保存前の設定で試す名前・タイムをアナウンスする（日本語は wav があれば wav、無ければ音声合成。英語は音声合成。アナウンスを止めていても鳴る）。QRの設定を変えたら受信器を開き直して反映する（パイロット名は引き継ぐ）。読み上げの設定は次の読み上げから反映する。
-**Pilot name readings タブ**: パイロット名と読みの表（名前の順）。行を選ぶと下の欄に入り、`Add / change` で足す・変える、`Delete` で消す、`Test` でその読みの「名前、エントリー」を日本語で聞く（名前.wav は一時フォルダに作り、保存するまで `sound/pilot` は変えない）。名前と読みは空にできない。保存すると `speech.readings` に書き、変えた名前の名前.wav を消す（3.7）。
+**Pilot name readings タブ**: パイロット名と読みの表（名前の順）。`speech.readings` の名前に加えて、`pilot_dir` にある名前.wav の名前も出す（読みが無ければ空欄。`settings_dialog.pilot_wav_names`。作りかけの `.tmp.wav` は除く）ので、すでに wav がある名前を選んで読みを付け直せる。行を選ぶと下の欄に入り、`Add / change` で足す・変える、`Delete` で消す、`Test` でその読みの「名前、エントリー」を日本語で聞く（名前.wav は一時フォルダに作り、保存するまで `sound/pilot` は変えない）。名前と読みは空にできない。保存すると `speech.readings` に書き、変えた名前の名前.wav を消す（3.7）。
 
 **コース設定タブ**: `totalLapAnnounce` 以外（それは QR & Announcements タブ）の現在値を編集して `config.yaml` の `track_setting` に保存する。Firebase を使っているとき（隠し機能）は、今日の日付ノードの `!trackSetting` の現在値を読み込み、保存すると `{root}/laps_YYYY-MM-DD/!trackSetting` へ変更した項目だけ書き込む（`config.yaml` の値は日付ノードに設定が無いときの初期値になる）。他の端末が変えた値は購読で即反映する。
 

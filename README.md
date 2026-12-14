@@ -222,6 +222,7 @@ The settings dialog can be shown in English or Japanese (`Language of this windo
 Sets how a pilot name is read in Japanese announcements (for example `CHO!` -> `ちょー`). English announcements do not use it.
 
 - Type the name exactly as in the QR code (including upper and lower case).
+- Names that already have a wav in `sound\pilot\` are listed even without a reading (the reading is empty). Select one, type its reading, and press `Add / change`; its wav is made again with the new reading.
 - `Add / change` adds or changes a row. Select a row and press `Delete` to remove it. `Test` plays "name, entry" with that reading.
 - When you press `Save`, the app deletes `sound\pilot\<name>.wav` of each name whose reading changed, and makes it again with the new reading at the next announcement (a wav you made yourself is deleted too).
 
