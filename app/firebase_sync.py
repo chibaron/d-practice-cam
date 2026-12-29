@@ -8,6 +8,8 @@
 
 オフラインでも計測は止めない。送信は1回だけ試し（timeout_sec 秒であきらめる）、失敗したら
 そのラップは送らずにログに残して捨てる（再送しない）。画面は OFFLINE。次の送信が通れば OK に戻る。
+キー（pushId）はサーバーに作らせず、送る前にこちらで決めて set で書く。firebase-admin は応答が読めないと
+中で自動で送り直すので、push（POST）だと届いていたラップがもう1件増える（set なら同じ所への上書きになる）。
 Firebase は隠し機能。通常はスタンドアローンで動かし、firebase.yaml（データベースURL）や鍵が無いときは
 最初からオフライン（local）で動く。local のときは画面にも設定画面にも Firebase を出さない。
 """
@@ -18,7 +20,9 @@ import datetime
 import logging
 import os
 import queue
+import secrets
 import threading
+import time
 
 from . import config as _config
 from .localsync import today_str
@@ -29,6 +33,15 @@ log = logging.getLogger(__name__)
 def _hms(wall: float) -> str:
     """time.time() 基準の時刻を、PC のローカル時刻の HH:MM:SS にする。"""
     return datetime.datetime.fromtimestamp(wall).strftime("%H:%M:%S")
+
+
+_PUSH_CHARS = "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz"
+
+
+def push_id(ms: int) -> str:
+    """Firebase の push と同じ形式のキー（時刻 ms を8文字 + 乱数12文字）。キーの順が時刻の順になる。"""
+    head = "".join(_PUSH_CHARS[(ms >> shift) & 63] for shift in range(42, -1, -6))
+    return head + "".join(secrets.choice(_PUSH_CHARS) for _ in range(12))
 
 
 class FirebaseSync:
@@ -43,6 +56,7 @@ class FirebaseSync:
         self._track_setting = copy.deepcopy(config.track_setting)
         self._ts_lock = threading.Lock()
         self._listener = None
+        self._last_ms = 0               # 最後に作ったキーの時刻（ms）
         self._ensured = None            # 日付ノードを確認・購読できたパス（オフラインになったら None）
         self.laps_path = None           # いま書き込んでいる日付ノード
         self._thread = threading.Thread(target=self._worker, name="firebase", daemon=True)
@@ -118,7 +132,8 @@ class FirebaseSync:
             "sessionStart": _hms(session_start or wall),
             "sessionLap": int(session_lap),
         }
-        self._q.put(("push", self.laps_path, data))
+        self._last_ms = max(int(time.time() * 1000), self._last_ms + 1)     # 同じ ms でも順番を保つ
+        self._q.put(("push", f"{self.laps_path}/{push_id(self._last_ms)}", data))
 
     def update_track_setting(self, changes: dict) -> None:
         """設定画面で変えた項目だけを書き込む（他の項目は消さない）。"""
@@ -148,10 +163,11 @@ class FirebaseSync:
         while True:
             kind, path, data = self._q.get()
             try:
-                if self._ensured != path:   # 日付ノードの確認がまだ（起動時・オフラインから戻ったとき）
-                    self._ensure(path)
+                day = path.rsplit("/", 1)[0] if kind == "push" else path
+                if self._ensured != day:    # 日付ノードの確認がまだ（起動時・オフラインから戻ったとき）
+                    self._ensure(day)
                 if kind == "push":
-                    self._db.reference(path).push(data)
+                    self._db.reference(path).set(data)     # 送り直されても2重にならない
                     log.info("Sent: %s %s", path, data)
                 elif kind == "update_ts":
                     self._db.reference(f"{path}/!trackSetting").update(data)

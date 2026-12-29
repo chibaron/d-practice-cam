@@ -40,6 +40,7 @@ class FakeDB:
         self.n = 0
         self.offline = False    # True にすると通信エラー（オフライン）
         self.calls = 0
+        self.resend = False     # True にすると、書き込みが届いたのに応答が読めず、firebase-admin が送り直す
 
     def check(self):
         self.calls += 1
@@ -75,7 +76,8 @@ def install_fake_firebase():
 
         def set(self, v):
             fake.check()
-            fake._set(self.path, dict(v) if isinstance(v, dict) else v)
+            for _ in range(2 if fake.resend else 1):
+                fake._set(self.path, dict(v) if isinstance(v, dict) else v)
 
         def update(self, d):
             fake.check()
@@ -89,8 +91,9 @@ def install_fake_firebase():
 
         def push(self, v):
             fake.check()
-            fake.n += 1
-            fake._set(f"{self.path}/-push{fake.n:03d}", dict(v))
+            for _ in range(2 if fake.resend else 1):    # POST は送り直すたびに新しいキーになる
+                fake.n += 1
+                fake._set(f"{self.path}/-push{fake.n:03d}", dict(v))
 
         def listen(self, cb):
             fake.listeners.append((self.path, cb))
@@ -1966,6 +1969,32 @@ def test_firebase_offline():
         assert sent == [11.1], sent         # オフライン中のラップは送られない
         lap = [v for k, v in node.items() if not k.startswith("!")][0]
         assert lap["sessionLap"] == 0 and lap["sessionStart"] == lap["time"]   # 省略時は通過時刻・0
+
+
+def test_firebase_no_duplicate():
+    """firebase-admin が中で送り直しても、ラップは2重にならない。キーは送った順に並ぶ。"""
+    fake = install_fake_firebase()
+    import importlib
+    import app.firebase_sync as fs
+    importlib.reload(fs)
+    assert fs.push_id(0)[:8] == "-" * 8 and fs.push_id(64)[:8] == "------0-"
+    with tempfile.TemporaryDirectory() as d:
+        cfg = Config(os.path.join(d, "config.yaml")).load()
+        open(os.path.join(d, "serviceAccount.json"), "w").write("{}")
+        cfg.firebase["root"] = "duproot"
+        cfg.firebase["database_url"] = "https://example.firebaseio.com/"
+        fb = fs.FirebaseSync(cfg)
+        assert fb.connect()
+        fb.ensure_day_node()
+        fake.resend = True
+        want = [10.0 + i for i in range(20)]
+        for lap in want:
+            fb.push_lap("CHO!", lap, time.time())
+        time.sleep(0.5)
+        node = fake._get(f"duproot/laps_{fs.today_str()}")
+        keys = sorted(k for k in node if not k.startswith("!"))
+        assert all(len(k) == 20 and k.startswith("-") for k in keys), keys
+        assert [node[k]["lapTime"] for k in keys] == want
 
 
 def test_firebase_local_mode():

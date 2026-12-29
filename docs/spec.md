@@ -174,7 +174,7 @@ Firebase の `time` には通過時のPCのローカル時刻を `HH:MM:SS` で�
 
 ## 5. Firebase Realtime Database データ構造
 
-既存の lap2firebase の形式に、セッションを表す `sessionStart`・`sessionLap` を足して書き込む。日付ごとのノード `{root}/laps_YYYY-MM-DD` の下に、ラップを1件ずつ `push()` で追記する。**起点（スタートの通過、`999`）は送らない**（lap2firebase とはここが違う。閲覧ページは各ラップの `sessionStart` でセッションを分けるので要らない。このデータを読むのは閲覧ページ d-practice だけ）。
+既存の lap2firebase の形式に、セッションを表す `sessionStart`・`sessionLap` を足して書き込む。日付ごとのノード `{root}/laps_YYYY-MM-DD` の下に、ラップを1件ずつ追記する。キー（`pushId`）は `push()` と同じ形式のものを送る前にアプリで作り、`set()` で書く（firebase-admin は応答が読めないと中で自動で送り直すので、`push()` だと届いていたラップが2重に登録される。`set()` なら同じ所への上書きになる）。**起点（スタートの通過、`999`）は送らない**（lap2firebase とはここが違う。閲覧ページは各ラップの `sessionStart` でセッションを分けるので要らない。このデータを読むのは閲覧ページ d-practice だけ）。
 
 - **書き込み先のルート `{root}`** は設定で変えられる（既定 `practice`）。設定画面で変えると `firebase.yaml` に保存され、次の計測開始から反映する。計測中は変更できない。
 - **日付ノードの作成**: 起動時と計測開始時に、PCのローカル日付で `{root}/laps_YYYY-MM-DD` を確認する。無い場合（または `!trackSetting` だけ無い場合）は `config.yaml` の `track_setting` の値で `!trackSetting` を書き込んで作る。既にあるノードや設定は上書きしない。
@@ -191,7 +191,7 @@ Firebase の `time` には通過時のPCのローカル時刻を `HH:MM:SS` で�
 }
 ```
 
-日付ノードの下には、設定ノード（`!` 始まり。`!trackSetting`・`!band_status`・`!pilot`）と、push で追記されたラップが並ぶ。
+日付ノードの下には、設定ノード（`!` 始まり。`!trackSetting`・`!band_status`・`!pilot`）と、追記されたラップが並ぶ。
 
 | キー | 型 | 内容 | 本アプリ |
 | --- | --- | --- | --- |
